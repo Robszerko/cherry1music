@@ -1359,6 +1359,7 @@
         weatherFinalFadeStarted = false;
         // A visszaszámlálás alatt aszinkron frissítünk; a lejátszást soha nem várakoztatjuk meg.
         refreshViewerWeatherData(true).catch(() => {});
+        fetchNewsAndWeather().catch(() => {});
         isMidnightEdition = isMidnight;
         hideCherryTrackCard();
         endBottomNewsCrawler();
@@ -1644,6 +1645,7 @@
         if (!isHourlyNewsRunning) return;
         if (newsLaunchTimer) { clearTimeout(newsLaunchTimer); newsLaunchTimer = null; }
         isHourlyNewsRunning = false;
+        isStationClockVisible = false;
         activeWeatherTier = 0;
         renderActiveWeatherPage = null;
         weatherFinalFadeStarted = false;
@@ -1851,13 +1853,16 @@
             }
         }
 
-        // Hírsáv (10., 25., 40. percben)
-        if (!isHourlyNewsRunning && (m === 10 || m === 25 || m === 40) && s === 0) {
+        // Hírsáv (10., 25., 40. percben) — nem egyetlen másodpercre épül, idősávonként egyszer
+        const crawlerSlotKey = `${clockDateKey}_${String(h).padStart(2,'0')}_${String(m).padStart(2,'0')}`;
+        if (!isHourlyNewsRunning && (m === 10 || m === 25 || m === 40) && s >= 5 && window.__c1CrawlerSlot !== crawlerSlotKey) {
+            window.__c1CrawlerSlot = crawlerSlotKey;
             startBottomNewsCrawler();
         }
 
-        // EPG sáv (15. és 45. percben)
-        if (!isHourlyNewsRunning && (m === 15 || m === 45) && s === 0) {
+        // EPG sáv (15. és 45. percben) — idősávonként egyszer
+        if (!isHourlyNewsRunning && (m === 15 || m === 45) && s >= 5 && window.__c1EpgSlot !== crawlerSlotKey) {
+            window.__c1EpgSlot = crawlerSlotKey;
             showUpcomingEpgGuide();
         }
 
@@ -2149,14 +2154,17 @@
                     if (r.link) rawMap.set(r.link.trim().toLowerCase(), r);
                 });
 
-                rawNewsStories = preferred.map(item => {
+                const mappedStories = (preferred.length ? preferred : raw).map(item => {
                     const original = item.link ? rawMap.get(item.link.trim().toLowerCase()) : null;
                     return {
                         ...item,
                         image: item.image || (original && (original.image || original.thumbnail)) || '',
-                        source: (original && original.source) || item.source || 'INDEX'
+                        source: (original && original.source) || item.source || 'INDEX',
+                        title: item.title || '', description: item.description || item.summary || '',
+                        date: item.date || item.pubDate || item.publishedAt || ''
                     };
-                });
+                }).filter(item => item.title);
+                if (mappedStories.length) rawNewsStories = mappedStories;
             }
         } catch(e){}
 
@@ -2283,6 +2291,6 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261213d"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261213e"></script>
 </body>
 </html>
