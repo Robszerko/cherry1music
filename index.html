@@ -668,6 +668,7 @@
     const BACKUP_STREAM = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
     const GOOGLE_WEATHER_ENDPOINT = `${WORKER_URL}/api/tv/google-weather`;
     const VIEWER_WEATHER_CACHE_KEY = 'cherry1_viewer_weather_cache_v1';
+    const VIEWER_SCHEDULE_CACHE_KEY = 'cherry1_viewer_schedule_cache_v1';
     const BUDAPEST_FORMATTER = new Intl.DateTimeFormat('en-GB', {
         timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit',
         hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
@@ -2138,6 +2139,7 @@
 
             fetched[todayKey] = nextTodaySchedule;
             weekSchedules = fetched;
+            try { localStorage.setItem(VIEWER_SCHEDULE_CACHE_KEY, JSON.stringify(fetched)); } catch(_) {}
             if (viewerInitialized && !isHourlyNewsRunning && currentClipIndex === -1) syncToCurrentWallClockTime();
         } catch(e) {}
     }
@@ -2283,6 +2285,7 @@
     window.addEventListener('DOMContentLoaded', async () => {
         enableLowPowerViewerMode();
         loadViewerWeatherCache();
+        try { const cachedSched = JSON.parse(localStorage.getItem(VIEWER_SCHEDULE_CACHE_KEY) || 'null'); if (cachedSched && typeof cachedSched === 'object') weekSchedules = cachedSched; } catch(_) {}
         buildClockTicks();
         attachDeckTimeMonitor(deckA);
         attachDeckTimeMonitor(deckB);
@@ -2303,6 +2306,6 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261213g"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261213h"></script>
 </body>
 </html>
