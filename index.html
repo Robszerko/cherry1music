@@ -1748,36 +1748,59 @@
     function showUpcomingEpgGuide() {
         if (isHourlyNewsRunning || isTrackCardOpen || isCrawlerActive || isEpgActive) return;
         const todayKey = getSelectedDateKey(0);
-        const sched = weekSchedules[todayKey] || [];
-        if (sched.length === 0 || currentClipIndex === -1) return;
-
+        const schedule = weekSchedules[todayKey] || [];
+        if (schedule.length === 0 || currentClipIndex === -1) return;
         const now = getBudapestNow();
-        const curSec = (now.getHours() * 3600) + (now.getMinutes() * 60) + now.getSeconds();
-        const upcoming = sched.filter(it => !it.isNews && it.startSec > curSec && it.startSec <= curSec + 1800).slice(0, 4);
+        const curSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+        const endWindowSec = curSec + 30 * 60;
+        const timeline = [];
+        schedule.forEach((item, index) => {
+            if (!item || item.isNews || index === currentClipIndex) return;
+            const start = Number(item.startSec);
+            if (!Number.isFinite(start)) return;
+            if (start > curSec && start < Math.min(endWindowSec, 86400)) timeline.push({ item, timelineStartSec: start });
+        });
+        if (endWindowSec > 86400) {
+            const tomorrowSchedule = weekSchedules[getSelectedDateKey(1)] || [];
+            tomorrowSchedule.forEach(item => {
+                if (!item || item.isNews) return;
+                const start = Number(item.startSec);
+                if (!Number.isFinite(start)) return;
+                const timelineStartSec = 86400 + start;
+                if (timelineStartSec > curSec && timelineStartSec < endWindowSec) timeline.push({ item, timelineStartSec });
+            });
+        }
+        const upcoming = timeline.sort((a, b) => a.timelineStartSec - b.timelineStartSec).slice(0, 8);
         if (upcoming.length === 0) return;
-
         if (epgCurrentClock) epgCurrentClock.textContent = now.toLocaleTimeString('hu-HU');
         if (epgItemsContainer) {
-            epgItemsContainer.innerHTML = upcoming.map(it => {
-                const p = parseArtistAndTitle(it.title);
+            epgItemsContainer.innerHTML = upcoming.map((entry, idx) => {
+                const p = parseArtistAndTitle(entry.item.title);
+                const sec = ((entry.timelineStartSec % 86400) + 86400) % 86400;
+                const timeLabel = String(Math.floor(sec / 3600)).padStart(2, '0') + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0');
                 return `
                     <div class="epg-item">
-                        <div class="epg-time">${it.startTimeStr ? it.startTimeStr.substr(0,5) : ''}</div>
+                        <div class="epg-item-header"><span class="epg-time">${idx === 0 ? '▶ ' : ''}${timeLabel}</span></div>
                         <div class="epg-artist">${escapeHtml(p.artist)}</div>
                         <div class="epg-title">${escapeHtml(p.title)}</div>
-                    </div>
-                `;
+                    </div>`;
             }).join('');
         }
-
+        const rows = Math.max(1, Math.ceil(upcoming.length / 4));
+        const displayDurationMs = rows * 20000;
         isEpgActive = true;
-        tvEpgGuideBanner.classList.remove('comb-out');
-        tvEpgGuideBanner.classList.add('comb-in');
+        if (tvEpgGuideBanner) {
+            tvEpgGuideBanner.style.setProperty('--epg-duration', `${displayDurationMs / 1000}s`);
+            tvEpgGuideBanner.classList.remove('comb-out');
+            tvEpgGuideBanner.classList.add('comb-in');
+        }
         setTimeout(() => {
-            tvEpgGuideBanner.classList.remove('comb-in');
-            tvEpgGuideBanner.classList.add('comb-out');
-            setTimeout(() => { isEpgActive = false; }, 500);
-        }, 18000);
+            if (tvEpgGuideBanner) {
+                tvEpgGuideBanner.classList.remove('comb-in');
+                tvEpgGuideBanner.classList.add('comb-out');
+            }
+            setTimeout(() => { isEpgActive = false; }, 650);
+        }, displayDurationMs);
     }
 
     function ensureViewerDayContinuity(todayKey) {
@@ -2306,6 +2329,6 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261213h"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261213i"></script>
 </body>
 </html>
