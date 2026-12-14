@@ -76,7 +76,7 @@
     body.eco-lite-mode .under-player-meta-bar { content-visibility: auto; }
     body.eco-lite-mode .c1-master-logo-svg { filter: none; }
 
-    body.eco-lite-mode .tv-video-deck { transition-duration: 320ms; }
+    body.eco-lite-mode .tv-video-deck { transition-duration: 450ms; }
 
     /* 📺 TV MONITOR */
     .tv-screen-wrapper {
@@ -118,8 +118,8 @@
     /* 🎬 LEJÁTSZÓ DEKKEK (HARDVERES GYORSÍTÁSSAL, 60 FPS) */
     .tv-video-deck {
         position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-        object-fit: contain; background: #000; z-index: 2; opacity: 0;
-        pointer-events: none; transition: opacity 600ms linear;
+        object-fit: contain; background: transparent; z-index: 2; opacity: 0;
+        pointer-events: none; transition: opacity 900ms ease-in-out;
         /* Ne tartsunk fenn fölösleges transform-réteget a gyengébb TV-k GPU-memóriájában. */
         will-change: opacity;
     }
@@ -663,7 +663,7 @@
             </div>
 
             <!-- 🟡 KORHATÁRKARIKA -->
-            <div class="ai-pick-badge" id="ai-pick-badge"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 13c1-5 5-8 10-9-1 5-4 8-9 9" fill="#22c55e"/><path d="M24 14c0-4 2-7 5-9" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round"/><rect x="7" y="14" width="34" height="27" rx="13" fill="#e11d48"/><rect x="12" y="19" width="24" height="17" rx="8" fill="#111827"/><circle cx="19" cy="27" r="3" fill="#38bdf8"/><circle cx="29" cy="27" r="3" fill="#38bdf8"/><path d="M20 33c2.5 1.8 5.5 1.8 8 0" fill="none" stroke="#fda4af" stroke-width="2" stroke-linecap="round"/><rect x="3" y="24" width="4" height="9" rx="2" fill="#9f1239"/><rect x="41" y="24" width="4" height="9" rx="2" fill="#9f1239"/></svg>AI VÁLASZT</div>
+            <div class="ai-pick-badge" id="ai-pick-badge"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 13c1-5 5-8 10-9-1 5-4 8-9 9" fill="#22c55e"/><path d="M24 14c0-4 2-7 5-9" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round"/><rect x="7" y="14" width="34" height="27" rx="13" fill="#e11d48"/><rect x="12" y="19" width="24" height="17" rx="8" fill="#111827"/><circle cx="19" cy="27" r="3" fill="#38bdf8"/><circle cx="29" cy="27" r="3" fill="#38bdf8"/><path d="M20 33c2.5 1.8 5.5 1.8 8 0" fill="none" stroke="#fda4af" stroke-width="2" stroke-linecap="round"/><rect x="3" y="24" width="4" height="9" rx="2" fill="#9f1239"/><rect x="41" y="24" width="4" height="9" rx="2" fill="#9f1239"/></svg><span id="ai-pick-badge-label">AI VÁLASZT</span></div>
             <div class="tv-age-rating-container" id="tv-age-rating-container">
                 <div class="nmhh-ring ring-yellow" id="nmhh-ring-box"><span class="nmhh-number" id="nmhh-number-text">12</span></div>
             </div>
@@ -805,6 +805,10 @@
 
     const underNowPlaying = document.getElementById('under-now-playing');
     const aiPickBadge = document.getElementById('ai-pick-badge');
+    function aiBlockLabel(clip) {
+        if (!clip || !clip.aiPick) return 'MOST SZÓL';
+        return clip.aiBlock === 'Cherry AI Daily' ? '☀️ CHERRY AI DAILY' : 'AI VÁLASZT';
+    }
     const underNextPlaying = document.getElementById('under-next-playing');
     const unmuteBanner = document.getElementById('unmute-banner');
     const osdControls = document.getElementById('tv-osd-controls');
@@ -975,20 +979,20 @@
     }
 
     /* Rövid hangerő-átadás: a videók váltása nem okoz hirtelen hangugrást. */
-    function performViewerAudioCrossfade(outDeck, inDeck, durationMs = 320) {
+    function performViewerAudioCrossfade(outDeck, inDeck, durationMs = 900) {
         cancelViewerAudioFade();
         const keepMuted = Boolean(outDeck && outDeck.muted);
         const oldHasEnded = !outDeck || outDeck.ended || outDeck.paused ||
             (Number.isFinite(outDeck.duration) && outDeck.duration > 0 && outDeck.currentTime >= outDeck.duration - 0.12);
 
-        if (keepMuted || oldHasEnded) {
+        if (keepMuted) {
             if (outDeck) { outDeck.volume = 0; outDeck.muted = true; }
-            inDeck.muted = keepMuted;
+            inDeck.muted = true;
             inDeck.volume = deckTargetVolume(inDeck);
             return;
         }
 
-        const steps = 8;
+        const steps = 18;
         const stepMs = Math.max(20, Math.round(durationMs / steps));
         let step = 0;
         inDeck.muted = false;
@@ -1002,8 +1006,8 @@
             }
             step++;
             const p = Math.min(1, step / steps);
-            if (outDeck) outDeck.volume = Math.max(0, masterVolume * (1 - p));
-            inDeck.volume = Math.min(deckTargetVolume(inDeck), deckTargetVolume(inDeck) * p);
+            if (outDeck) outDeck.volume = Math.max(0, masterVolume * Math.cos(p * Math.PI / 2));
+            inDeck.volume = Math.min(deckTargetVolume(inDeck), deckTargetVolume(inDeck) * Math.sin(p * Math.PI / 2));
             if (step >= steps) {
                 cancelViewerAudioFade();
                 if (outDeck) { outDeck.volume = 0; outDeck.muted = true; }
@@ -1153,11 +1157,15 @@
     }
 
     function updateUnderPlayerMetadata(currentClip, nextClip) {
-        if (aiPickBadge) aiPickBadge.classList.toggle('visible', !!(currentClip && currentClip.aiPick));
+        if (aiPickBadge) {
+            aiPickBadge.classList.toggle('visible', !!(currentClip && currentClip.aiPick));
+            const lbl = document.getElementById('ai-pick-badge-label');
+            if (lbl && currentClip && currentClip.aiPick) lbl.textContent = currentClip.aiBlock === 'Cherry AI Daily' ? '☀️ CHERRY AI DAILY' : '🌙 AI VÁLASZT';
+        }
         if (underNowPlaying) {
             if (currentClip) {
                 const p = parseArtistAndTitle(currentClip.title);
-                underNowPlaying.innerHTML = `${currentClip.aiPick ? '<strong>AI VÁLASZT</strong> · ' : ''}<strong>${escapeHtml(p.artist)}</strong> ${p.title ? `– ${escapeHtml(p.title)}` : ''}`;
+                underNowPlaying.innerHTML = `${currentClip.aiPick ? `<strong>${currentClip.aiBlock === 'Cherry AI Daily' ? '☀️ CHERRY AI DAILY' : 'AI VÁLASZT'}</strong> · ` : ''}<strong>${escapeHtml(p.artist)}</strong> ${p.title ? `– ${escapeHtml(p.title)}` : ''}`;
             } else {
                 underNowPlaying.innerHTML = `<strong>CHERRY1</strong> – ÉLŐ ADÁS`;
             }
@@ -1240,7 +1248,7 @@
 
             if (curTime >= 5 && curTime < 13 && !introTriggeredForTrack) {
                 introTriggeredForTrack = true;
-                setCherryTrackCard('MOST SZÓL', curClip.title, false);
+                setCherryTrackCard(aiBlockLabel(curClip), curClip.title, false);
                 showCherryTrackCard();
                 setTimeout(() => {
                     if (introTriggeredForTrack && outroStep === 0) hideCherryTrackCard();
@@ -1294,7 +1302,7 @@
         const nextClip = schedule[(currentClipIndex + 1) % schedule.length];
         const laterClip = schedule[(currentClipIndex + 2) % schedule.length];
 
-        setCherryTrackCard("MOST SZÓL", curClip.title, false);
+        setCherryTrackCard(aiBlockLabel(curClip), curClip.title, false);
         showCherryTrackCard();
 
         outroStepTimer = setTimeout(() => {
@@ -1475,13 +1483,13 @@
             incomingDeck.classList.add('active','incoming-top');
             /* regi deck marad kepen az uj alatt */
             activeDeckName = incomingDeckName;
-            performViewerAudioCrossfade(currentDeck, incomingDeck, 320);
+            performViewerAudioCrossfade(currentDeck, incomingDeck, 900);
 
             setTimeout(() => {
                 currentDeck.classList.remove('active', 'fading-out'); incomingDeck.classList.remove('incoming-top');
                 purgeDeck(currentDeck);
                 isVideoTransitioning = false;
-            }, 720);
+            }, 950);
 
             if (stingerCurtain) {
                 stingerCurtain.className = 'stinger-wipe-curtain wipe-out';
@@ -1835,7 +1843,7 @@
             introTriggeredForTrack = true;
             const clip = (weekSchedules[getSelectedDateKey(0)] || [])[currentClipIndex];
             if (clip) {
-                setCherryTrackCard("MOST SZÓL", clip.title, true);
+                setCherryTrackCard(aiBlockLabel(clip), clip.title, true);
                 showCherryTrackCard();
             }
             setTimeout(hideCherryTrackCard, 7000);
@@ -2027,6 +2035,12 @@
                 // Csak időzített különműsort zárunk le endSec alapján; zenét nem vágunk le becsült idővel.
                 advanceToNextScheduledClip();
             } else if (curClip && !curClip.isNews && !curClip.isLiveStream && !curClip.isSpecialLink && activeDeck &&
+                       curSec >= Number(curClip.endSec || 0) - 1 && curSec < Number(curClip.endSec || 0) &&
+                       !(sched[(currentClipIndex + 1) % sched.length] || {}).isNews &&
+                       !(sched[(currentClipIndex + 1) % sched.length] || {}).isSpecialLink) {
+                // Sima klipveg: atusztatas inditasa kb. 1 mp-cel a vege elott.
+                advanceToNextScheduledClip();
+            } else if (curClip && !curClip.isNews && !curClip.isLiveStream && !curClip.isSpecialLink && activeDeck &&
                        ((activeDeck.ended && curSec >= Number(curClip.endSec || 0) - 1) ||
                         curSec >= Number(curClip.endSec || 0) + 12)) {
                 // Rovid klipnel az utolso kepkocka marad a valtasig (nincs
@@ -2199,6 +2213,7 @@
                 if (settings.enable_daytime_news !== undefined) enableDaytimeNews = Boolean(settings.enable_daytime_news);
                 if (settings.enable_midnight_news !== undefined) enableMidnightNews = Boolean(settings.enable_midnight_news);
                 if (settings.enable_ai_night !== undefined) window.c1AiNightEnabled = Boolean(settings.enable_ai_night);
+                if (settings.enable_ai_daily !== undefined) window.c1AiDailyEnabled = Boolean(settings.enable_ai_daily);
                 if (settings.news_start) newsStartTime = settings.news_start;
                 if (settings.news_end) newsEndTime = settings.news_end;
                 if (settings.news_bg_url) customNewsBgVideoUrl = settings.news_bg_url;
@@ -2426,7 +2441,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261214f"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261214h"></script>
 
 
 <style>
