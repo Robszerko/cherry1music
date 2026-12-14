@@ -111,10 +111,11 @@
     .tv-video-deck {
         position: absolute; top: 0; left: 0; width: 100%; height: 100%;
         object-fit: contain; background: #000; z-index: 2; opacity: 0;
-        pointer-events: none; transition: opacity 350ms linear;
+        pointer-events: none; transition: opacity 600ms linear;
         /* Ne tartsunk fenn fölösleges transform-réteget a gyengébb TV-k GPU-memóriájában. */
         will-change: opacity;
     }
+    .tv-video-deck.incoming-top { opacity: 1; z-index: 6; }
     .tv-video-deck.active { opacity: 1; z-index: 4; pointer-events: auto; }
     /* Az új deck kerül legfelülre; a régi alatta, egyetlen rövid áttűnéssel tűnik el. */
     .tv-video-deck.active.fading-out { opacity: 0; z-index: 3; pointer-events: none; }
@@ -1449,16 +1450,16 @@
 
             /* Az új videó azonnal a felső réteg; a régi egy rövid, hardverbarát fade-del tűnik el. */
             incomingDeck.classList.remove('fading-out');
-            incomingDeck.classList.add('active');
-            currentDeck.classList.add('fading-out');
+            incomingDeck.classList.add('active','incoming-top');
+            /* regi deck marad kepen az uj alatt */
             activeDeckName = incomingDeckName;
             performViewerAudioCrossfade(currentDeck, incomingDeck, 320);
 
             setTimeout(() => {
-                currentDeck.classList.remove('active', 'fading-out');
+                currentDeck.classList.remove('active', 'fading-out'); incomingDeck.classList.remove('incoming-top');
                 purgeDeck(currentDeck);
                 isVideoTransitioning = false;
-            }, 540);
+            }, 720);
 
             if (stingerCurtain) {
                 stingerCurtain.className = 'stinger-wipe-curtain wipe-out';
