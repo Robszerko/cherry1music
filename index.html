@@ -807,7 +807,7 @@
     const aiPickBadge = document.getElementById('ai-pick-badge');
     function aiBlockLabel(clip) {
         if (!clip || !clip.aiPick) return 'MOST SZÓL';
-        return clip.aiBlock === 'Cherry AI Daily' ? '☀️ CHERRY AI DAILY' : 'AI VÁLASZT';
+        return clip.aiBlock === 'Cherry AI Daily' ? '☀️ CHERRY AI DAILY' : clip.aiBlock === 'Cherry AI Evening' ? '✨ CHERRY AI ESTE' : '🌙 CHERRY AI NIGHT';
     }
     const underNextPlaying = document.getElementById('under-next-playing');
     const unmuteBanner = document.getElementById('unmute-banner');
@@ -1164,12 +1164,12 @@
         if (aiPickBadge) {
             aiPickBadge.classList.toggle('visible', !!(currentClip && currentClip.aiPick));
             const lbl = document.getElementById('ai-pick-badge-label');
-            if (lbl && currentClip && currentClip.aiPick) lbl.textContent = currentClip.aiBlock === 'Cherry AI Daily' ? '☀️ CHERRY AI DAILY' : '🌙 AI VÁLASZT';
+            if (lbl && currentClip && currentClip.aiPick) lbl.textContent = aiBlockLabel(currentClip);
         }
         if (underNowPlaying) {
             if (currentClip) {
                 const p = parseArtistAndTitle(currentClip.title);
-                underNowPlaying.innerHTML = `${currentClip.aiPick ? `<strong>${currentClip.aiBlock === 'Cherry AI Daily' ? '☀️ CHERRY AI DAILY' : 'AI VÁLASZT'}</strong> · ` : ''}<strong>${escapeHtml(p.artist)}</strong> ${p.title ? `– ${escapeHtml(p.title)}` : ''}`;
+                underNowPlaying.innerHTML = `${currentClip.aiPick ? `<strong>${aiBlockLabel(currentClip)}</strong> · ` : ''}<strong>${escapeHtml(p.artist)}</strong> ${p.title ? `– ${escapeHtml(p.title)}` : ''}`;
             } else {
                 underNowPlaying.innerHTML = `<strong>CHERRY1</strong> – ÉLŐ ADÁS`;
             }
@@ -1512,10 +1512,9 @@
 
     /* 📰 HÍRADÓ ÉS IDŐJÁRÁS MOTOR (TŰPONTOS ÓRA:00 KEZDÉSSEL ÉS TELJES IDŐJÁRÁSSAL) */
     function isNewsEnabledForHour(h) {
-        if (h === 0) return Boolean(enableMidnightNews);
-        const hh = `${String(h).padStart(2, '0')}:00`;
-        const inside = (newsStartTime <= newsEndTime) ? (hh >= newsStartTime && hh <= newsEndTime) : (hh >= newsStartTime || hh <= newsEndTime);
-        return Boolean(enableDaytimeNews && inside);
+        // Uj musorterv: hirek oran kent 06:00-23:00 kozott, ejfelkor AI Night.
+        // Regi/eltérő felhőbeállítás nem nyelheti el a hirblokkot.
+        return h >= 6 && h <= 23;
     }
 
     function startHourlyNewsBulletin(isMidnight = false, startImmediately = false) {
@@ -2446,7 +2445,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261214h"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261214k"></script>
 
 
 <style>
