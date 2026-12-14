@@ -68,6 +68,14 @@
         box-shadow: none !important;
     }
     body.eco-lite-mode .tv-broadcast-stinger { display: none !important; }
+    /* Ablakos modban is hardveres video-reteg: fullscreenben a bongeszo
+       kozvetlenul a kijelzore teszi a videot, ablakban az egesz oldalt
+       kompozitalja. Ezert itt eltavolitjuk a draga effekteket. */
+    body.eco-lite-mode .tv-screen-wrapper { border-radius: 0; border: none; contain: layout paint; isolation: isolate; }
+    body.eco-lite-mode .tv-video-deck { transform: translateZ(0); backface-visibility: hidden; will-change: auto; }
+    body.eco-lite-mode .under-player-meta-bar { content-visibility: auto; }
+    body.eco-lite-mode .c1-master-logo-svg { filter: none; }
+
     body.eco-lite-mode .tv-video-deck { transition-duration: 320ms; }
 
     /* 📺 TV MONITOR */
@@ -2355,12 +2363,20 @@
         const tvBrowser = /Android TV|Google TV|BRAVIA|AFT[A-Z0-9]*|SmartTV|TV Safari|SHIELD Android TV|MiTV/i.test(ua);
         const androidLargeScreen = /Android/i.test(ua) && Math.max(window.innerWidth || 0, (window.screen && window.screen.width) || 0) >= 960;
         const lowSpec = (cores > 0 && cores <= 4) || (memory > 0 && memory <= 3);
-        if (tvBrowser || androidLargeScreen || (/(Android|Linux arm)/i.test(ua) && lowSpec) || (cores > 0 && cores <= 2) || (memory > 0 && memory <= 2)) {
+        if (tvBrowser || androidLargeScreen || /Android/i.test(ua) || (/(Android|Linux arm)/i.test(ua) && lowSpec) || (cores > 0 && cores <= 2) || (memory > 0 && memory <= 2)) {
             document.body.classList.add('eco-lite-mode');
         }
     }
 
+    function snapPlayerToEvenPixels() {
+        const w = document.querySelector('.tv-screen-wrapper');
+        if (!w || document.fullscreenElement) return;
+        const width = Math.floor(w.parentElement.clientWidth / 2) * 2;
+        if (width > 0) w.style.width = width + 'px';
+    }
+    window.addEventListener('resize', snapPlayerToEvenPixels);
     window.addEventListener('DOMContentLoaded', async () => {
+        snapPlayerToEvenPixels();
         enableLowPowerViewerMode();
         loadViewerWeatherCache();
         try { const cachedSched = JSON.parse(localStorage.getItem(VIEWER_SCHEDULE_CACHE_KEY) || 'null'); if (cachedSched && typeof cachedSched === 'object') weekSchedules = cachedSched; } catch(_) {}
