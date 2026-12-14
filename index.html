@@ -1905,6 +1905,21 @@
             }
         }
 
+        // Falióra-kanonikus lejátszás a stúdióval azonosan: 5 másodpercenként
+        // ellenőrizzük a szóló klipet és pozícióját a rögzített adásmenethez.
+        if (!isHourlyNewsRunning && !isVideoTransitioning && sched.length > 0
+            && currentClipIndex >= 0 && s % 5 === 0 && !(m === 59 && s >= 40)) {
+            const wallIdx = sched.findIndex(item => item && curSec >= Number(item.startSec || 0) && curSec < Number(item.endSec || 0));
+            const wallClip = wallIdx >= 0 ? sched[wallIdx] : null;
+            if (wallClip && !wallClip.isNews && !wallClip.isLiveStream && !wallClip.isSpecialLink
+                && curClip && !curClip.isNews && !curClip.isLiveStream && !curClip.isSpecialLink
+                && !curClip.isCarryOver) {
+                const deckNow = getActiveDeck();
+                const wallOffset = Math.max(0, curSec - Number(wallClip.startSec || 0));
+                const drift = deckNow ? Math.abs((deckNow.currentTime || 0) - wallOffset) : 0;
+                if (wallIdx !== currentClipIndex || drift > 3) syncToCurrentWallClockTime();
+            }
+        }
         if (!isHourlyNewsRunning && !isVideoTransitioning) {
             const scheduledSpecialIdx = sched.findIndex(item => item && (item.isSpecialLink || item.isLiveStream) &&
                 curSec >= Number(item.startSec || 0) && curSec < Number(item.endSec || 0));
