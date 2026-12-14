@@ -111,7 +111,7 @@
     .tv-video-deck {
         position: absolute; top: 0; left: 0; width: 100%; height: 100%;
         object-fit: contain; background: #000; z-index: 2; opacity: 0;
-        pointer-events: none; transition: opacity 480ms linear;
+        pointer-events: none; transition: opacity 350ms linear;
         /* Ne tartsunk fenn fölösleges transform-réteget a gyengébb TV-k GPU-memóriájában. */
         will-change: opacity;
     }
@@ -1122,7 +1122,8 @@
             }
 
             // Előkészítés legfeljebb 20 mp-cel a valódi vég előtt; a következő videót nem indítjuk el idő előtt.
-            if (remaining <= 20 && remaining > 0.8 && !incomingDeckPreloaded && !isVideoTransitioning) {
+            const slotRemainingSec = Number(curClip.endSec || 0) - (getBudapestNow().getHours()*3600 + getBudapestNow().getMinutes()*60 + getBudapestNow().getSeconds());
+            if (Math.min(remaining, slotRemainingSec + 12) <= 25 && remaining > 0.8 && !incomingDeckPreloaded && !isVideoTransitioning) {
                 const nextClip = schedule[(currentClipIndex + 1) % schedule.length];
                 if (nextClip && !nextClip.isNews && !nextClip.isSpecialLink && !nextClip.isLiveStream) {
                     const incDeck = getInactiveDeck();
@@ -1262,7 +1263,7 @@
         evaluateAgeRatingVisibility();
         if (wmMainLogoBox) wmMainLogoBox.classList.toggle('is-live', Boolean(newClip.isLiveStream));
 
-        if (tvBroadcastStinger && stingerCurtain) {
+        if (tvBroadcastStinger && stingerCurtain && (newClip.isSpecialLink || newClip.isLiveStream)) {
             const parsed = parseArtistAndTitle(newClip.title);
             if (stingerSubText) stingerSubText.textContent = parsed.artist || 'CHERRY1 MUSIC';
             tvBroadcastStinger.classList.add('stinger-active');
@@ -1302,6 +1303,17 @@
             incomingDeck.removeEventListener('error', failTransition);
             purgeDeck(incomingDeck);
             lastFailedClipIndex = nextIdx;
+            const failNow = getBudapestNow();
+            const failSec = failNow.getHours()*3600 + failNow.getMinutes()*60 + failNow.getSeconds();
+            if (failSec >= Number(newClip.startSec || 0)) {
+                // A faliora mar tullepett az elozo klipen: tilos visszaugrani ra,
+                // kulonben vege->elozo->vege hurok alakul ki. A hibas klipet
+                // kihagyva a kovetkezore lepunk, a regi kep addig marad.
+                cleanupStinger();
+                isVideoTransitioning = false;
+                setTimeout(() => { if (!isVideoTransitioning && !isHourlyNewsRunning) executeVideoCrossfade(); }, 0);
+                return;
+            }
             currentClipIndex = previousClipIndex;
             const previousClip = schedule[previousClipIndex];
             updateUnderPlayerMetadata(previousClip, schedule[(previousClipIndex + 1) % schedule.length]);
@@ -1867,7 +1879,12 @@
             const wallOffset = Math.max(0, curSec - Number(curClip.startSec || 0));
             const drift = deckNow ? Math.abs((deckNow.currentTime || 0) - wallOffset) : 0;
             const endedEarlyHold = Boolean(deckNow && deckNow.ended && inSlot);
-            if (!endedEarlyHold && (!inSlot || drift > 3)) syncToCurrentWallClockTime();
+            // Rugalmas atmenet: ha a klip valodi vege legfeljebb 12 mp-cel
+            // nyulik tul az idosavon, hagyjuk befejezodni, nem vagjuk el es
+            // nem ugrunk a kovetkezore a faliora miatt.
+            const overrunHold = Boolean(deckNow && !deckNow.ended && !deckNow.paused &&
+                curSec >= Number(curClip.endSec || 0) && curSec < Number(curClip.endSec || 0) + 12);
+            if (!endedEarlyHold && !overrunHold && (!inSlot || drift > 5)) syncToCurrentWallClockTime();
         }
         if (!isHourlyNewsRunning && !isVideoTransitioning) {
             const scheduledSpecialIdx = sched.findIndex(item => item && (item.isSpecialLink || item.isLiveStream) &&
@@ -1880,9 +1897,11 @@
                 // Csak időzített különműsort zárunk le endSec alapján; zenét nem vágunk le becsült idővel.
                 advanceToNextScheduledClip();
             } else if (curClip && !curClip.isNews && !curClip.isLiveStream && !curClip.isSpecialLink && activeDeck &&
-                       (activeDeck.ended || (Number.isFinite(activeDeck.duration) && activeDeck.duration > 0 &&
-                        activeDeck.currentTime >= activeDeck.duration - 0.12))) {
-                // Másodpercenkénti biztonsági ellenőrzés, ahogy a stúdióban is: csak a tényleges videóvégnél vált.
+                       ((activeDeck.ended && curSec >= Number(curClip.endSec || 0) - 1) ||
+                        curSec >= Number(curClip.endSec || 0) + 12)) {
+                // Rovid klipnel az utolso kepkocka marad a valtasig (nincs
+                // fekete, nincs visszaugras); hosszu klipnel legfeljebb
+                // 12 mp tulnyulast engedunk, utana valtunk.
                 advanceToNextScheduledClip();
             }
         }
