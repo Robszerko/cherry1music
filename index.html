@@ -916,10 +916,32 @@
 
     function getInactiveDeck() { return (activeDeckName === 'A') ? deckB : deckA; }
 
-    function ensureDeckAudio(deck, targetVol = masterVolume) {
+    /* Hangkiegyenlites elore mert hangerovel: minden kliphez tartozhat
+       loudnessGain (vagy loudnessLufs) ertek, amit offline merunk.
+       Nem kell CORS/WebAudio, igy AI es sajat klipnel egyforman biztonsagos. */
+    function clipLoudnessGain(deck) {
+        try {
+            const url = deck && (deck.__c1ClipUrl || deck.currentSrc || deck.src);
+            if (!url || typeof weekSchedules === 'undefined') return 1;
+            for (const day of Object.values(weekSchedules || {})) {
+                if (!Array.isArray(day)) continue;
+                const clip = day.find(c => c && (c.url === url || (c.filename && url.includes(encodeURIComponent(c.filename)))));
+                if (clip) {
+                    if (Number.isFinite(Number(clip.loudnessGain)) && Number(clip.loudnessGain) > 0)
+                        return Math.min(1.5, Math.max(0.45, Number(clip.loudnessGain)));
+                    if (Number.isFinite(Number(clip.loudnessLufs)))
+                        return Math.min(1.5, Math.max(0.45, Math.pow(10, (-16 - Number(clip.loudnessLufs)) / 20)));
+                    return 1;
+                }
+            }
+        } catch(e) {}
+        return 1;
+    }
+    function deckTargetVolume(deck) { return Math.min(1, masterVolume * clipLoudnessGain(deck)); }
+    function ensureDeckAudio(deck, targetVol = null) {
         if (!deck) return;
         deck.muted = false;
-        deck.volume = targetVol;
+        deck.volume = (targetVol === null ? deckTargetVolume(deck) : targetVol);
     }
 
     function cancelViewerAudioFade() {
@@ -939,7 +961,7 @@
         if (keepMuted || oldHasEnded) {
             if (outDeck) { outDeck.volume = 0; outDeck.muted = true; }
             inDeck.muted = keepMuted;
-            inDeck.volume = masterVolume;
+            inDeck.volume = deckTargetVolume(inDeck);
             return;
         }
 
@@ -958,11 +980,11 @@
             step++;
             const p = Math.min(1, step / steps);
             if (outDeck) outDeck.volume = Math.max(0, masterVolume * (1 - p));
-            inDeck.volume = Math.min(masterVolume, masterVolume * p);
+            inDeck.volume = Math.min(deckTargetVolume(inDeck), deckTargetVolume(inDeck) * p);
             if (step >= steps) {
                 cancelViewerAudioFade();
                 if (outDeck) { outDeck.volume = 0; outDeck.muted = true; }
-                inDeck.volume = masterVolume;
+                inDeck.volume = deckTargetVolume(inDeck);
             }
         }, stepMs);
     }
@@ -1134,6 +1156,7 @@
 
     /* 🎬 LEJÁTSZÓ MOTOR: forrás-újratöltés nélkül, az előtöltött decket használva */
     function playMediaSource(deck, streamUrl, offsetSec = 0, isLive = false, waitForCanPlay = false) {
+        try { deck.__c1ClipUrl = streamUrl; } catch(e) {}
         if (!deck || !streamUrl) return;
         streamUrl = String(streamUrl);
         prepareDeckSource(deck, streamUrl, isLive, false);
