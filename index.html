@@ -967,6 +967,10 @@
     function deckTargetVolume(deck) { return Math.min(1, masterVolume * clipLoudnessGain(deck)); }
     function ensureDeckAudio(deck, targetVol = null) {
         if (!deck) return;
+        // A kovetkezo (inaktiv) deck hangja soha nem szolalhat meg a kepvaltas elott.
+        if ((deck === deckA || deck === deckB) && deck !== getActiveDeck()) {
+            deck.muted = true; deck.volume = 0; return;
+        }
         deck.muted = false;
         deck.volume = (targetVol === null ? deckTargetVolume(deck) : targetVol);
     }
@@ -2147,11 +2151,11 @@
     function setTvVolume(v) {
         cancelViewerAudioFade();
         masterVolume = parseFloat(v);
-        deckA.volume = masterVolume;
-        deckB.volume = masterVolume;
+        const activeDeck = getActiveDeck();
+        if (activeDeck) { activeDeck.volume = masterVolume; activeDeck.muted = false; }
+        const inactiveDeck = getInactiveDeck();
+        if (inactiveDeck) { inactiveDeck.volume = 0; inactiveDeck.muted = true; }
         if (newsBgVideo) newsBgVideo.volume = masterVolume;
-        deckA.muted = false;
-        deckB.muted = false;
         const btn = document.getElementById('btn-mute-toggle');
         if (btn) btn.textContent = masterVolume === 0 ? "🔇 Néma" : "🔊 Némítás";
     }
@@ -2160,8 +2164,9 @@
         cancelViewerAudioFade();
         const cur = getActiveDeck();
         const isMuted = !cur.muted;
-        deckA.muted = isMuted;
-        deckB.muted = isMuted;
+        cur.muted = isMuted;
+        const inactiveDeck = getInactiveDeck();
+        if (inactiveDeck) { inactiveDeck.muted = true; inactiveDeck.volume = 0; }
         if (newsBgVideo) newsBgVideo.muted = isMuted;
         const btn = document.getElementById('btn-mute-toggle');
         if (btn) btn.textContent = isMuted ? "🔇 Néma" : "🔊 Némítás";
