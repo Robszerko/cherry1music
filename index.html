@@ -1130,9 +1130,12 @@
                 }
             }
 
-            // Biztonsági őr az onended esemény mellé: csak az utolsó képkocka közelében lépünk.
+            // Faliora-kanonikus: rovidebb video eseten nem lepunk elore a
+            // menetrend szerinti vege elott; updateClock valt pontos idoben.
             if (remaining <= 0.12 && remaining >= 0 && !isVideoTransitioning) {
-                advanceToNextScheduledClip();
+                const nowHold = getBudapestNow();
+                const curSecHold = nowHold.getHours() * 3600 + nowHold.getMinutes() * 60 + nowHold.getSeconds();
+                if (curSecHold >= Number(curClip.endSec || 0) - 1) advanceToNextScheduledClip();
             }
         };
 
@@ -1141,6 +1144,9 @@
             const todayKey = getSelectedDateKey(0);
             const curClip = (weekSchedules[todayKey] || [])[currentClipIndex];
             if (curClip && (curClip.isLiveStream || curClip.isNews)) return;
+            const nowHold = getBudapestNow();
+            const curSecHold = nowHold.getHours() * 3600 + nowHold.getMinutes() * 60 + nowHold.getSeconds();
+            if (curClip && !curClip.isSpecialLink && curSecHold < Number(curClip.endSec || 0) - 1) return;
             advanceToNextScheduledClip();
         };
     }
@@ -1664,57 +1670,26 @@
     }
 
     function playClipAfterNews() {
-        const todayKey = getSelectedDateKey(0);
-        let schedule = weekSchedules[todayKey] || [];
-        if (schedule.length === 0) return;
-
-        const now = getBudapestNow();
-        const curSec = (now.getHours() * 3600) + (now.getMinutes() * 60) + now.getSeconds();
-
-        const hourStart = Math.floor(curSec / 3600) * 3600;
-        let nextIdx = schedule.findIndex(item => !item.isNews && item.startSec >= hourStart && item.startSec < hourStart + 3600);
-        if (nextIdx === -1) nextIdx = schedule.findIndex(item => !item.isNews && item.startSec >= curSec);
-        if (nextIdx === -1) nextIdx = schedule.findIndex(item => !item.isNews);
-        if (nextIdx === -1) return;
-
-        currentClipIndex = nextIdx;
-        playbackScheduleDateKey = todayKey;
-        const clip = schedule[nextIdx];
-
-        clip.startSec = curSec;
-        clip.endSec = curSec + clip.duration;
-
-        playbackSessionId++;
-        introTriggeredForTrack = false;
-        incomingDeckPreloaded = false;
-        outroStep = 0;
-        if (outroStepTimer) clearTimeout(outroStepTimer);
-
-        currentAgeRating = clip.rating || '12';
-        evaluateAgeRatingVisibility();
-
-        if (wmMainLogoBox) wmMainLogoBox.classList.toggle('is-live', Boolean(clip.isLiveStream));
-
-        const nextUpcoming = schedule[(nextIdx + 1) % schedule.length];
-        updateUnderPlayerMetadata(clip, nextUpcoming);
-
-        const activeDeck = getActiveDeck();
-        const inactiveDeck = getInactiveDeck();
-        purgeDeck(inactiveDeck);
-
-        // Azonnali hangbiztosítás a zene elejétől:
-        ensureDeckAudio(activeDeck, masterVolume);
-        activeDeck.classList.add('active');
-        inactiveDeck.classList.remove('active');
-
-        // A zene mindig 00:00-ról indul el:
-        playMediaSource(activeDeck, clip.url || BACKUP_STREAM, 0, Boolean(clip.isLiveStream));
-
-        // Azonnal beúszik a dalkártya is a hírblokk végén:
+        // Faliora-kanonikus: a hirblokk nem tolja el a menetrendet. Azt a
+        // klipet jatszuk, amelynek idosavjaban vagyunk, a faliora szerinti
+        // poziciotol. Ha a hirblokk korabban vegzett a tervezett idosavnal,
+        // a kovetkezo klip akkor is a menetrend szerinti masodpercben indul.
+        const nowAfterNews = getBudapestNow();
+        const curSecAfterNews = nowAfterNews.getHours() * 3600 + nowAfterNews.getMinutes() * 60 + nowAfterNews.getSeconds();
+        const wallItem = (weekSchedules[getSelectedDateKey(0)] || [])
+            .find(item => item && curSecAfterNews >= Number(item.startSec || 0) && curSecAfterNews < Number(item.endSec || 0));
+        const waitMs = (wallItem && wallItem.isNews)
+            ? Math.min(600000, Math.max(0, (Number(wallItem.endSec) - curSecAfterNews) * 1000))
+            : 0;
+        if (waitMs > 0) setTimeout(() => { syncToCurrentWallClockTime(); }, waitMs);
+        else syncToCurrentWallClockTime();
         setTimeout(() => {
             introTriggeredForTrack = true;
-            setCherryTrackCard("MOST SZÓL", clip.title, false);
-            showCherryTrackCard();
+            const clip = (weekSchedules[getSelectedDateKey(0)] || [])[currentClipIndex];
+            if (clip) {
+                setCherryTrackCard("MOST SZÓL", clip.title, true);
+                showCherryTrackCard();
+            }
             setTimeout(hideCherryTrackCard, 7000);
         }, 800);
     }
@@ -1805,43 +1780,12 @@
 
     function ensureViewerDayContinuity(todayKey) {
         if (!playbackScheduleDateKey || playbackScheduleDateKey === todayKey || isVideoTransitioning || isHourlyNewsRunning) return;
-
-        const previousKey = playbackScheduleDateKey;
-        const previousSchedule = weekSchedules[previousKey] || [];
-        const previousClip = previousSchedule[currentClipIndex];
-        const activeDeck = getActiveDeck();
-        const remaining = activeDeck && Number.isFinite(activeDeck.duration)
-            ? Math.ceil(activeDeck.duration - activeDeck.currentTime)
-            : Math.max(1, Number(previousClip && previousClip.duration) || 180);
-        const canCarry = Boolean(previousClip && activeDeck && !activeDeck.ended && !activeDeck.paused &&
-            !previousClip.isNews && !previousClip.isSpecialLink && !previousClip.isLiveStream &&
-            !enableMidnightNews && remaining >= 1);
-
-        if (canCarry) {
-            const nextSchedule = Array.isArray(weekSchedules[todayKey]) ? weekSchedules[todayKey] : [];
-            const existingIndex = nextSchedule.findIndex(item => sameScheduledClip(item, previousClip));
-            if (existingIndex !== -1) {
-                currentClipIndex = existingIndex;
-            } else {
-                const carried = {
-                    ...previousClip,
-                    id: `viewer-carry-${todayKey}-${String(previousClip.id || previousClip.filename || 'clip')}`,
-                    carryOriginId: String(previousClip.carryOriginId || previousClip.id || previousClip.filename || previousClip.url || 'clip'),
-                    isCarryOver: true,
-                    startSec: 0,
-                    endSec: remaining,
-                    duration: remaining
-                };
-                const filtered = nextSchedule.filter(item => !(item && item.isNews && Number(item.startSec) === 0 && !enableMidnightNews));
-                weekSchedules[todayKey] = [carried, ...filtered];
-                currentClipIndex = 0;
-            }
-            playbackScheduleDateKey = todayKey;
-        } else {
-            currentClipIndex = -1;
-            playbackScheduleDateKey = todayKey;
-            syncToCurrentWallClockTime();
-        }
+        // Ejfelkor az uj nap rogzített menetrendje lep ervenybe 00:00:00-kor.
+        // Atmeneti folytatas-elemmel nem modositjuk a tervet, igy a studio es
+        // a nezo masodpercre ugyanazt jatssza.
+        currentClipIndex = -1;
+        playbackScheduleDateKey = todayKey;
+        syncToCurrentWallClockTime();
     }
 
     /* ⏱️ VALÓS IDEJŰ MESTER ÓRA ÉS 59:40-ES LEHALKULÁS */
@@ -1905,20 +1849,19 @@
             }
         }
 
-        // Falióra-kanonikus lejátszás a stúdióval azonosan: 5 másodpercenként
-        // ellenőrizzük a szóló klipet és pozícióját a rögzített adásmenethez.
+        // Faliora-kanonikus lejatszas masodpercenkent, olcson: amig a szolo
+        // klip idosavjaban vagyunk es nincs csuszas, nincs kereses es nincs
+        // ujrarajzolas. Ez gyenge Android TV-n is belefer a kepkockaba.
         if (!isHourlyNewsRunning && !isVideoTransitioning && sched.length > 0
-            && currentClipIndex >= 0 && s % 5 === 0 && !(m === 59 && s >= 40)) {
-            const wallIdx = sched.findIndex(item => item && curSec >= Number(item.startSec || 0) && curSec < Number(item.endSec || 0));
-            const wallClip = wallIdx >= 0 ? sched[wallIdx] : null;
-            if (wallClip && !wallClip.isNews && !wallClip.isLiveStream && !wallClip.isSpecialLink
-                && curClip && !curClip.isNews && !curClip.isLiveStream && !curClip.isSpecialLink
-                && !curClip.isCarryOver) {
-                const deckNow = getActiveDeck();
-                const wallOffset = Math.max(0, curSec - Number(wallClip.startSec || 0));
-                const drift = deckNow ? Math.abs((deckNow.currentTime || 0) - wallOffset) : 0;
-                if (wallIdx !== currentClipIndex || drift > 3) syncToCurrentWallClockTime();
-            }
+            && currentClipIndex >= 0 && !(m === 59 && s >= 40)
+            && curClip && !curClip.isNews && !curClip.isLiveStream && !curClip.isSpecialLink
+            && !curClip.isCarryOver) {
+            const deckNow = getActiveDeck();
+            const inSlot = curSec >= Number(curClip.startSec || 0) && curSec < Number(curClip.endSec || 0);
+            const wallOffset = Math.max(0, curSec - Number(curClip.startSec || 0));
+            const drift = deckNow ? Math.abs((deckNow.currentTime || 0) - wallOffset) : 0;
+            const endedEarlyHold = Boolean(deckNow && deckNow.ended && inSlot);
+            if (!endedEarlyHold && (!inSlot || drift > 3)) syncToCurrentWallClockTime();
         }
         if (!isHourlyNewsRunning && !isVideoTransitioning) {
             const scheduledSpecialIdx = sched.findIndex(item => item && (item.isSpecialLink || item.isLiveStream) &&
@@ -2122,63 +2065,27 @@
     async function loadCloudSchedule() {
         try {
             const fetched = await fetch(`${WORKER_URL}/api/radio/schedule?_t=${Date.now()}`).then(r => r.json());
-            if (!fetched || typeof fetched !== 'object' || Object.keys(fetched).length === 0) return;
+            if (!fetched || typeof fetched !== 'object' || Array.isArray(fetched) ||
+                Object.keys(fetched).length === 0) return;
 
             const todayKey = getSelectedDateKey(0);
-            const oldDateKey = playbackScheduleDateKey || todayKey;
-            const oldSchedule = weekSchedules[oldDateKey] || [];
-            const oldClip = oldSchedule[currentClipIndex];
-            const activeDeck = getActiveDeck();
-            const activeStillRunning = Boolean(oldClip && activeDeck && !activeDeck.ended && !activeDeck.paused &&
-                !oldClip.isNews && !oldClip.isLiveStream && !oldClip.isSpecialLink && !isHourlyNewsRunning);
-            const nextTodaySchedule = Array.isArray(fetched[todayKey]) ? fetched[todayKey] : [];
-
-            // A már futó klipet nem cseréljük le egy percenként frissülő adásterv miatt.
-            if (oldClip && currentClipIndex >= 0 && oldDateKey === todayKey) {
-                let mappedIndex = nextTodaySchedule.findIndex(item => sameScheduledClip(item, oldClip));
-                if (mappedIndex === -1 && activeStillRunning) {
-                    const carried = oldClip.isCarryOver ? oldClip : {
-                        ...oldClip,
-                        id: `viewer-carry-${todayKey}-${String(oldClip.id || oldClip.filename || 'clip')}`,
-                        carryOriginId: String(oldClip.id || oldClip.filename || oldClip.url || 'clip'),
-                        isCarryOver: true,
-                        startSec: 0,
-                        endSec: Number(oldClip.duration) || 180
-                    };
-                    nextTodaySchedule.unshift(carried);
-                    mappedIndex = 0;
-                }
-                if (mappedIndex !== -1) currentClipIndex = mappedIndex;
-                else if (!activeStillRunning) currentClipIndex = -1;
-            }
-
-            // Éjfélkor ugyanaz a videó maradhat adásban, amíg ténylegesen véget nem ér.
-            if (oldDateKey !== todayKey && activeStillRunning) {
-                const existingIndex = nextTodaySchedule.findIndex(item => sameScheduledClip(item, oldClip));
-                if (existingIndex !== -1) {
-                    currentClipIndex = existingIndex;
-                } else {
-                    const carried = {
-                        ...oldClip,
-                        id: `viewer-carry-${todayKey}-${String(oldClip.id || oldClip.filename || 'clip')}`,
-                        carryOriginId: String(oldClip.carryOriginId || oldClip.id || oldClip.filename || oldClip.url || 'clip'),
-                        isCarryOver: true,
-                        startSec: 0,
-                        endSec: Number(oldClip.duration) || 180
-                    };
-                    nextTodaySchedule.unshift(carried);
-                    currentClipIndex = 0;
-                }
-                playbackScheduleDateKey = todayKey;
-            } else if (oldDateKey !== todayKey) {
-                currentClipIndex = -1;
-                playbackScheduleDateKey = todayKey;
-            }
-
-            fetched[todayKey] = nextTodaySchedule;
+            const previousTodayJson = JSON.stringify(weekSchedules[todayKey] || []);
+            const nextTodayJson = JSON.stringify(fetched[todayKey] || []);
+            // A felhoben rogzített terv kanonikus: atmeneti folytatas-elemmel
+            // nem irjuk at, es valtozatlan tervnel nem nyulunk a lejatszashoz.
             weekSchedules = fetched;
             try { localStorage.setItem(VIEWER_SCHEDULE_CACHE_KEY, JSON.stringify(fetched)); } catch(_) {}
-            if (viewerInitialized && !isHourlyNewsRunning && currentClipIndex === -1) syncToCurrentWallClockTime();
+            if (playbackScheduleDateKey !== todayKey) {
+                currentClipIndex = -1;
+                playbackScheduleDateKey = todayKey;
+                if (viewerInitialized && !isHourlyNewsRunning) syncToCurrentWallClockTime();
+            } else if (previousTodayJson !== nextTodayJson && viewerInitialized && !isHourlyNewsRunning) {
+                // Szerkesztes utan a nezo is a faliora szerinti uj tervre all.
+                currentClipIndex = -1;
+                syncToCurrentWallClockTime();
+            } else if (viewerInitialized && !isHourlyNewsRunning && currentClipIndex === -1) {
+                syncToCurrentWallClockTime();
+            }
         } catch(e) {}
     }
 
@@ -2338,7 +2245,7 @@
         pingViewer();
 
         setInterval(syncCloudSettings, 15 * 1000);
-        setInterval(loadCloudSchedule, 15 * 1000);
+        setInterval(loadCloudSchedule, 60 * 1000); // a nagy menetrend gyakoribb ujraolvasasa gyenge TV-n akasztana
         setInterval(fetchNewsAndWeather, 5 * 60 * 1000);
         setInterval(pingViewer, 45 * 1000);
         setInterval(syncServerNtp, 5 * 60 * 1000);
