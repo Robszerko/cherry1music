@@ -2261,10 +2261,10 @@
         attachDeckTimeMonitor(deckB);
 
         await syncServerNtp();
-        await syncCloudSettings();
-        await loadCloudSchedule();
-        await fetchNewsAndWeather();
-
+        // Azonnali kep a helyi menetrendbol; a felho utana korrigal, ha kell.
+        if (weekSchedules[getSelectedDateKey(0)]?.length) syncToCurrentWallClockTime();
+        await Promise.all([syncCloudSettings(), loadCloudSchedule()]);
+        fetchNewsAndWeather().catch(() => {});
         syncToCurrentWallClockTime();
         viewerInitialized = true;
         pingViewer();
