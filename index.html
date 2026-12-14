@@ -404,6 +404,9 @@
         z-index: 2147483647 !important;
     }
     .tv-age-rating-container.rating-visible { opacity: 0.95; transform: scale(1); }
+    .ai-pick-badge { position:absolute; top:18px; left:18px; z-index:60; display:none; align-items:center; gap:8px; padding:8px 14px; border-radius:999px; background:rgba(10,10,24,.82); border:1px solid rgba(56,189,248,.75); color:#fff; font-family:'Outfit',sans-serif; font-size:15px; font-weight:900; letter-spacing:1.6px; pointer-events:none; }
+    .ai-pick-badge.visible { display:flex; }
+    .ai-pick-badge .ai-dot { width:9px; height:9px; border-radius:50%; background:#38bdf8; box-shadow:0 0 10px #38bdf8; }
     .nmhh-ring {
         width: var(--rating-size-val, 3.8cqw); height: var(--rating-size-val, 3.8cqw); min-width: 28px; min-height: 28px;
         border-radius: 50%; display: flex; align-items: center; justify-content: center;
@@ -637,6 +640,7 @@
             </div>
 
             <!-- 🟡 KORHATÁRKARIKA -->
+            <div class="ai-pick-badge" id="ai-pick-badge"><span class="ai-dot"></span>AI VÁLASZT</div>
             <div class="tv-age-rating-container" id="tv-age-rating-container">
                 <div class="nmhh-ring ring-yellow" id="nmhh-ring-box"><span class="nmhh-number" id="nmhh-number-text">12</span></div>
             </div>
@@ -777,6 +781,7 @@
     const bncHeadlineLbl = document.getElementById('bnc-headline-lbl');
 
     const underNowPlaying = document.getElementById('under-now-playing');
+    const aiPickBadge = document.getElementById('ai-pick-badge');
     const underNextPlaying = document.getElementById('under-next-playing');
     const unmuteBanner = document.getElementById('unmute-banner');
     const osdControls = document.getElementById('tv-osd-controls');
@@ -1019,10 +1024,11 @@
     }
 
     function updateUnderPlayerMetadata(currentClip, nextClip) {
+        if (aiPickBadge) aiPickBadge.classList.toggle('visible', !!(currentClip && currentClip.aiPick));
         if (underNowPlaying) {
             if (currentClip) {
                 const p = parseArtistAndTitle(currentClip.title);
-                underNowPlaying.innerHTML = `<strong>${escapeHtml(p.artist)}</strong> ${p.title ? `– ${escapeHtml(p.title)}` : ''}`;
+                underNowPlaying.innerHTML = `${currentClip.aiPick ? '<strong>AI VÁLASZT</strong> · ' : ''}<strong>${escapeHtml(p.artist)}</strong> ${p.title ? `– ${escapeHtml(p.title)}` : ''}`;
             } else {
                 underNowPlaying.innerHTML = `<strong>CHERRY1</strong> – ÉLŐ ADÁS`;
             }
