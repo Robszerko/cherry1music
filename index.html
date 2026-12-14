@@ -413,9 +413,9 @@
         z-index: 2147483647 !important;
     }
     .tv-age-rating-container.rating-visible { opacity: 0.95; transform: scale(1); }
-    .ai-pick-badge { position:absolute; top:18px; left:18px; z-index:60; display:none; align-items:center; gap:8px; padding:8px 14px; border-radius:999px; background:rgba(10,10,24,.42); border:1px solid rgba(56,189,248,.45); text-shadow:0 1px 4px rgba(0,0,0,.8); color:#fff; font-family:'Outfit',sans-serif; font-size:15px; font-weight:900; letter-spacing:1.6px; pointer-events:none; }
+    .ai-pick-badge { position:absolute; top:14px; left:16px; z-index:60; display:none; align-items:center; gap:6px; padding:0; border-radius:0; background:transparent; border:none; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; opacity:.82; text-shadow:0 1px 4px rgba(0,0,0,.85),0 0 10px rgba(0,0,0,.55); color:#fff; font-family:'Outfit',sans-serif; font-size:12px; font-weight:800; letter-spacing:1.4px; pointer-events:none; }
     .ai-pick-badge.visible { display:flex; }
-    .ai-pick-badge svg { width:24px; height:24px; flex:0 0 auto; }
+    .ai-pick-badge svg { width:17px; height:17px; flex:0 0 auto; opacity:.9; }
     .nmhh-ring {
         width: var(--rating-size-val, 3.8cqw); height: var(--rating-size-val, 3.8cqw); min-width: 28px; min-height: 28px;
         border-radius: 50%; display: flex; align-items: center; justify-content: center;
@@ -1084,6 +1084,7 @@
 
         deck._c1SourceUrl = streamUrl;
         deck._c1SourceState = 'loading';
+        deck._c1LastLoadAt = Date.now();
         deck.preload = 'auto';
         if (preloadOnly) {
             deck.volume = 0;
@@ -1193,9 +1194,54 @@
         try { deck.__c1ClipUrl = streamUrl; } catch(e) {}
         if (!deck || !streamUrl) return;
         streamUrl = String(streamUrl);
+        const nowMs = Date.now();
+
+        const tryPlay = () => {
+            let playRequest;
+            try { playRequest = deck.play(); } catch (e) { playRequest = null; }
+            if (playRequest && typeof playRequest.then === 'function') {
+                playRequest.then(() => {
+                    if (deck === getActiveDeck() && unmuteBanner) unmuteBanner.style.display = 'none';
+                }).catch(() => {
+                    deck.muted = true;
+                    let retry;
+                    try { retry = deck.play(); } catch (e) { retry = null; }
+                    if (retry && typeof retry.catch === 'function') retry.catch(() => {});
+                    if (deck === getActiveDeck() && unmuteBanner) unmuteBanner.style.display = 'flex';
+                });
+            }
+        };
+
+        /* Belepes/refresh fekete kep javitasa: ugyanaz a forras betoltes
+           vagy seek kozben nem indul ujra, es nem kap uj seeket
+           masodpercenkent. Csak a cel-eltolast frissitjuk. */
+        if (deck._c1SourceUrl === streamUrl && deck._c1SourceState !== 'error') {
+            deck._c1PendingOffset = offsetSec;
+            deck._c1PendingOffsetAt = nowMs;
+            if (deck._c1PendingStartHandler) return;
+            if (deck.readyState >= 2 && !deck.seeking) {
+                if (!isLive && offsetSec > 0.75 && Math.abs((deck.currentTime || 0) - offsetSec) > 2.5) {
+                    try { deck.currentTime = offsetSec; } catch (e) {}
+                }
+                if (deck.paused && !deck.ended) tryPlay();
+                return;
+            }
+            if (deck.readyState < 2 || deck.seeking) return;
+        }
+        if (deck._c1SourceUrl === streamUrl && deck._c1SourceState === 'error' &&
+            nowMs - (deck._c1LastLoadAt || 0) < 10000) return;
+
         prepareDeckSource(deck, streamUrl, isLive, false);
+        deck._c1LastLoadAt = nowMs;
+        deck._c1PendingOffset = offsetSec;
+        deck._c1PendingOffsetAt = nowMs;
+        deck._c1SeekDone = false;
         const token = deck._c1PrepareToken;
         let started = false;
+
+        const targetOffset = () => isLive ? 0 : Math.max(0,
+            (Number(deck._c1PendingOffset) || 0) +
+            (Date.now() - (deck._c1PendingOffsetAt || nowMs)) / 1000);
 
         const tryStart = () => {
             if (started || deck._c1PrepareToken !== token || deck._c1SourceUrl !== streamUrl) return;
@@ -1206,23 +1252,18 @@
             deck.removeEventListener('canplay', tryStart);
             if (deck._c1PendingStartHandler === tryStart) deck._c1PendingStartHandler = null;
 
-            if (!isLive && offsetSec > 0 && Math.abs((deck.currentTime || 0) - offsetSec) > 0.75) {
-                try { deck.currentTime = offsetSec; } catch (e) {}
-            }
-
-            let playRequest;
-            try { playRequest = deck.play(); } catch (e) { playRequest = null; }
-            if (playRequest && typeof playRequest.then === 'function') {
-                playRequest.then(() => {
-                    if (deck === getActiveDeck() && unmuteBanner) unmuteBanner.style.display = 'none';
-                }).catch(() => {
-                    /* A következő deck néma előkészítése autoplay-biztos; csak az aktív decknél jelezzünk hangtiltást. */
-                    deck.muted = true;
-                    let retry;
-                    try { retry = deck.play(); } catch (e) { retry = null; }
-                    if (retry && typeof retry.catch === 'function') retry.catch(() => {});
-                    if (deck === getActiveDeck() && unmuteBanner) unmuteBanner.style.display = 'flex';
-                });
+            const target = targetOffset();
+            if (target > 0.75 && !deck._c1SeekDone &&
+                Math.abs((deck.currentTime || 0) - target) > 0.75) {
+                deck._c1SeekDone = true;
+                let played = false;
+                const go = () => { if (played) return; played = true; tryPlay(); };
+                deck.addEventListener('seeked', go, { once: true });
+                deck.addEventListener('canplay', go, { once: true });
+                setTimeout(go, 4000);
+                try { deck.currentTime = target; } catch (e) { go(); }
+            } else {
+                tryPlay();
             }
         };
 
@@ -2024,7 +2065,10 @@
             // nem ugrunk a kovetkezore a faliora miatt.
             const overrunHold = Boolean(deckNow && !deckNow.ended && !deckNow.paused &&
                 curSec >= Number(curClip.endSec || 0) && curSec < Number(curClip.endSec || 0) + 12);
-            if (!endedEarlyHold && !overrunHold && (!inSlot || drift > 5)) syncToCurrentWallClockTime();
+            const loadingHold = Boolean(deckNow && deckNow._c1SourceState !== 'error' &&
+                (deckNow.readyState < 2 || deckNow.seeking) &&
+                Date.now() - (deckNow._c1LastLoadAt || 0) < 20000);
+            if (!endedEarlyHold && !overrunHold && !loadingHold && (!inSlot || drift > 5)) syncToCurrentWallClockTime();
         }
         if (!isHourlyNewsRunning && !isVideoTransitioning) {
             const scheduledSpecialIdx = sched.findIndex(item => item && (item.isSpecialLink || item.isLiveStream) &&
@@ -2097,10 +2141,14 @@
         if (fIdx === currentClipIndex && !clip.isLiveStream) {
             const deckNow = getActiveDeck();
             const offsetNow = startOffset || Math.max(0, curSec - Number(clip.startSec || 0));
-            if (deckNow && deckNow._c1SourceUrl === String(clip.url || BACKUP_STREAM) && deckNow.readyState >= 2) {
-                const drift = Math.abs((deckNow.currentTime || 0) - offsetNow);
-                if (drift > 2.5) { try { deckNow.currentTime = offsetNow; } catch(e){} }
-                if (deckNow.paused) deckNow.play().catch(() => {});
+            if (deckNow && deckNow._c1SourceUrl === String(clip.url || BACKUP_STREAM) && deckNow._c1SourceState !== 'error') {
+                deckNow._c1PendingOffset = offsetNow;
+                deckNow._c1PendingOffsetAt = Date.now();
+                if (deckNow.readyState >= 2 && !deckNow.seeking) {
+                    const drift = Math.abs((deckNow.currentTime || 0) - offsetNow);
+                    if (drift > 2.5) { try { deckNow.currentTime = offsetNow; } catch(e){} }
+                    if (deckNow.paused && !deckNow.ended) deckNow.play().catch(() => {});
+                }
                 evaluateAgeRatingVisibility();
                 return;
             }
@@ -2484,7 +2532,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261214l"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261214m"></script>
 
 
 <style>
