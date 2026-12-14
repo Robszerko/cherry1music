@@ -2175,9 +2175,11 @@
     }
 
     /* 🌐 FELHŐ SZINKRONIZÁCIÓ */
-    async function syncCloudSettings() {
+    async function syncCloudSettings(preloaded) {
         try {
-            const settings = await fetch(`${WORKER_URL}/api/radio/settings?_t=${Date.now()}`).then(r => r.json());
+            const settings = (preloaded && typeof preloaded === 'object')
+                ? preloaded
+                : await fetch(`${WORKER_URL}/api/radio/settings?_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json());
             if (settings && typeof settings === 'object') {
                 if (settings.logo_corner) {
                     watermarkAnchor.className = (settings.logo_corner === 'top-left') ? 'tv-watermark-anchor pos-top-left' : 'tv-watermark-anchor pos-top-right';
@@ -2408,14 +2410,22 @@
         viewerInitialized = true;
         pingViewer();
 
-        setInterval(syncCloudSettings, 15 * 1000);
-        setInterval(loadCloudSchedule, 60 * 1000); // a nagy menetrend gyakoribb ujraolvasasa gyenge TV-n akasztana
+        // Realtime szinkron: az overlay 1 mp-enkent figyeli a beallitasokat es
+        // esemenyben adja at; adasmenet-valtozaskor azonnal ujraolvasunk.
+        // Az intervallumok csak biztonsagi tartalekok.
+        window.addEventListener('c1-settings', (e) => syncCloudSettings(e.detail));
+        window.addEventListener('c1-schedule-rev', () => loadCloudSchedule());
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') { syncCloudSettings(); loadCloudSchedule(); }
+        });
+        setInterval(syncCloudSettings, 30 * 1000);
+        setInterval(loadCloudSchedule, 15 * 1000);
         setInterval(fetchNewsAndWeather, 5 * 60 * 1000);
         setInterval(pingViewer, 45 * 1000);
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261214e"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261214f"></script>
 
 
 <style>
