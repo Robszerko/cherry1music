@@ -76,7 +76,7 @@
     body.eco-lite-mode .under-player-meta-bar { content-visibility: auto; }
     body.eco-lite-mode .c1-master-logo-svg { filter: none; }
 
-    body.eco-lite-mode .tv-video-deck { transition-duration: 320ms; }
+    body.eco-lite-mode .tv-video-deck { transition-duration: 450ms; }
 
     /* 📺 TV MONITOR */
     .tv-screen-wrapper {
@@ -118,8 +118,8 @@
     /* 🎬 LEJÁTSZÓ DEKKEK (HARDVERES GYORSÍTÁSSAL, 60 FPS) */
     .tv-video-deck {
         position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-        object-fit: contain; background: #000; z-index: 2; opacity: 0;
-        pointer-events: none; transition: opacity 600ms linear;
+        object-fit: contain; background: transparent; z-index: 2; opacity: 0;
+        pointer-events: none; transition: opacity 600ms ease-in-out;
         /* Ne tartsunk fenn fölösleges transform-réteget a gyengébb TV-k GPU-memóriájában. */
         will-change: opacity;
     }
@@ -232,7 +232,7 @@
         display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
     }
 
-    /* ⛅ GOOGLE WEATHER 3-SZINTŰ DASHBOARD (TELJES, MINT A STÚDIÓBAN) */
+    /* ⛅ OPEN-METEO 3-SZINTŰ DASHBOARD (TELJES, MINT A STÚDIÓBAN) */
     .mag-weather-dashboard { display: none; flex-direction: column; gap: 1.2cqw; width: 100%; flex: 1; justify-content: center; padding: 1cqw 0; opacity: 1; }
     @keyframes weatherFinalFade { from { opacity: 1; transform: translate3d(0,0,0); } to { opacity: 0; transform: translate3d(0,-10px,0); } }
     .mag-weather-dashboard.final-fade-out { animation: weatherFinalFade 4.8s linear forwards !important; pointer-events: none; }
@@ -413,9 +413,6 @@
         z-index: 2147483647 !important;
     }
     .tv-age-rating-container.rating-visible { opacity: 0.95; transform: scale(1); }
-    .ai-pick-badge { position:absolute; top:18px; left:18px; z-index:60; display:none; align-items:center; gap:8px; padding:8px 14px; border-radius:999px; background:rgba(10,10,24,.42); border:1px solid rgba(56,189,248,.45); text-shadow:0 1px 4px rgba(0,0,0,.8); color:#fff; font-family:'Outfit',sans-serif; font-size:15px; font-weight:900; letter-spacing:1.6px; pointer-events:none; }
-    .ai-pick-badge.visible { display:flex; }
-    .ai-pick-badge svg { width:24px; height:24px; flex:0 0 auto; }
     .nmhh-ring {
         width: var(--rating-size-val, 3.8cqw); height: var(--rating-size-val, 3.8cqw); min-width: 28px; min-height: 28px;
         border-radius: 50%; display: flex; align-items: center; justify-content: center;
@@ -516,7 +513,6 @@
 .c1-card-progress-fill{height:100%!important;width:0;background:#e0113f!important;border-radius:999px!important}
 </style>
 
-<style>.c1-card-clock{font-family:'JetBrains Mono',monospace;font-weight:800;color:#fff;font-size:clamp(1rem,1.5cqw,1.4rem);letter-spacing:1px;white-space:nowrap}</style>
 </head>
 <body>
 
@@ -585,11 +581,11 @@
                 </div>
             </div>
 
-            <!-- ⛅ 3-SZINTŰ GOOGLE WEATHER DASHBOARD -->
+            <!-- ⛅ 3-SZINTŰ OPEN-METEO DASHBOARD -->
             <div class="mag-weather-dashboard" id="mag-weather-dashboard">
                 <div class="weather-dash-top">
-                    <span class="weather-dash-title" id="weather-dash-title-txt">⛅ GOOGLE WEATHER · MAGYARORSZÁG</span>
-                    <span class="weather-dash-update-time" id="weather-dash-clock">GOOGLE WEATHER</span>
+                    <span class="weather-dash-title" id="weather-dash-title-txt">⛅ IDŐJÁRÁS · MAGYARORSZÁG</span>
+                    <span class="weather-dash-update-time" id="weather-dash-clock">REALTIME · OPEN-METEO</span>
                 </div>
                 <div class="weather-grid-cards" id="weather-rich-cards-container"></div>
             </div>
@@ -664,7 +660,6 @@
             </div>
 
             <!-- 🟡 KORHATÁRKARIKA -->
-            <div class="ai-pick-badge" id="ai-pick-badge"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 13c1-5 5-8 10-9-1 5-4 8-9 9" fill="#22c55e"/><path d="M24 14c0-4 2-7 5-9" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round"/><rect x="7" y="14" width="34" height="27" rx="13" fill="#e11d48"/><rect x="12" y="19" width="24" height="17" rx="8" fill="#111827"/><circle cx="19" cy="27" r="3" fill="#38bdf8"/><circle cx="29" cy="27" r="3" fill="#38bdf8"/><path d="M20 33c2.5 1.8 5.5 1.8 8 0" fill="none" stroke="#fda4af" stroke-width="2" stroke-linecap="round"/><rect x="3" y="24" width="4" height="9" rx="2" fill="#9f1239"/><rect x="41" y="24" width="4" height="9" rx="2" fill="#9f1239"/></svg>AI VÁLASZT</div>
             <div class="tv-age-rating-container" id="tv-age-rating-container">
                 <div class="nmhh-ring ring-yellow" id="nmhh-ring-box"><span class="nmhh-number" id="nmhh-number-text">12</span></div>
             </div>
@@ -694,8 +689,7 @@
 <script>
     const WORKER_URL = "https://kepbenoszlop.androjid21.workers.dev";
     const BACKUP_STREAM = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
-    const GOOGLE_WEATHER_ENDPOINT = `${WORKER_URL}/api/tv/google-weather`;
-    const VIEWER_WEATHER_CACHE_KEY = 'cherry1_viewer_weather_cache_v1';
+    const VIEWER_WEATHER_CACHE_KEY = 'cherry1_viewer_open_meteo_cache_v1';
     const VIEWER_SCHEDULE_CACHE_KEY = 'cherry1_viewer_schedule_cache_v1';
     const BUDAPEST_FORMATTER = new Intl.DateTimeFormat('en-GB', {
         timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -805,7 +799,39 @@
     const bncHeadlineLbl = document.getElementById('bnc-headline-lbl');
 
     const underNowPlaying = document.getElementById('under-now-playing');
-    const aiPickBadge = document.getElementById('ai-pick-badge');
+    /* Uj musormenet blokkjai (kozos overlay vizjel/ajanlo ugyanezt hasznalja) */
+    const PROGRAM_BLOCKS = [
+        { start: 0,     end: 21600, key: 'ejszaka', name: 'Cherry1 Éjszaka', icon: '🌙', color: '#38bdf8' },
+        { start: 21600, end: 28800, key: 'reggel',  name: 'Cherry1 Reggel',  icon: '🌅', color: '#fbbf24' },
+        { start: 28800, end: 32400, key: '80as',    name: '80-asok 8-kor',   icon: '📼', color: '#f472b6' },
+        { start: 32400, end: 36000, key: '90es',    name: '90-esek 9-kor',   icon: '💿', color: '#a78bfa' },
+        { start: 36000, end: 43200, key: 'mix',     name: 'Cherry1 Mix',     icon: '🍒', color: '#ff2e63' },
+        { start: 43200, end: 64800, key: 'delutan', name: 'Cherry1 Délután', icon: '☀️', color: '#fb923c' },
+        { start: 64800, end: 72000, key: 'hungary', name: 'Cherry1 Hungary', icon: '🇭🇺', color: '#22c55e' },
+        { start: 72000, end: 75600, key: '80as',    name: '80-asok 8-kor',   icon: '📼', color: '#f472b6' },
+        { start: 75600, end: 79200, key: '90es',    name: '90-esek 9-kor',   icon: '💿', color: '#a78bfa' },
+        { start: 79200, end: 86400, key: 'rock',    name: 'RockCseresznye',  icon: '🎸', color: '#ef4444' }
+    ];
+    function programBlockForSec(sec) {
+        const s = ((Number(sec) || 0) % 86400 + 86400) % 86400;
+        return PROGRAM_BLOCKS.find(b => s >= b.start && s < b.end) || PROGRAM_BLOCKS[0];
+    }
+    function aiBlockLabel(clip) {
+        if (!clip) return 'MOST SZÓL';
+        const legacy = { 'Cherry AI Night': 'Cherry1 Éjszaka', 'Cherry AI Daily': 'Cherry1 Reggel', 'Cherry AI Evening': '90-esek 9-kor' };
+        let name = clip.block || (clip.aiBlock ? (legacy[clip.aiBlock] || clip.aiBlock) : null);
+        let blk = PROGRAM_BLOCKS.find(b => b.name === name);
+        if (!blk && Number.isFinite(Number(clip.startSec))) blk = programBlockForSec(Number(clip.startSec));
+        if (blk) name = blk.name;
+        if (!name) return 'MOST SZÓL';
+        return `${blk ? blk.icon + ' ' : ''}${name.toUpperCase()}${clip.aiPick ? ' · AI ÁLTAL SZERKESZTETT' : ''}`;
+    }
+    function cardMetaForClip(clip) {
+        if (!clip) return null;
+        const blk = PROGRAM_BLOCKS.find(b => b.name === (clip.block || '')) ||
+            programBlockForSec(Number(clip.startSec) || 0);
+        return { year: clip.year || null, color: blk ? blk.color : null };
+    }
     const underNextPlaying = document.getElementById('under-next-playing');
     const unmuteBanner = document.getElementById('unmute-banner');
     const osdControls = document.getElementById('tv-osd-controls');
@@ -964,6 +990,10 @@
     function deckTargetVolume(deck) { return Math.min(1, masterVolume * clipLoudnessGain(deck)); }
     function ensureDeckAudio(deck, targetVol = null) {
         if (!deck) return;
+        // A kovetkezo (inaktiv) deck hangja soha nem szolalhat meg a kepvaltas elott.
+        if ((deck === deckA || deck === deckB) && deck !== getActiveDeck()) {
+            deck.muted = true; deck.volume = 0; return;
+        }
         deck.muted = false;
         deck.volume = (targetVol === null ? deckTargetVolume(deck) : targetVol);
     }
@@ -976,20 +1006,23 @@
     }
 
     /* Rövid hangerő-átadás: a videók váltása nem okoz hirtelen hangugrást. */
-    function performViewerAudioCrossfade(outDeck, inDeck, durationMs = 320) {
+    function performViewerAudioCrossfade(outDeck, inDeck, durationMs = 600) {
         cancelViewerAudioFade();
         const keepMuted = Boolean(outDeck && outDeck.muted);
         const oldHasEnded = !outDeck || outDeck.ended || outDeck.paused ||
             (Number.isFinite(outDeck.duration) && outDeck.duration > 0 && outDeck.currentTime >= outDeck.duration - 0.12);
 
-        if (keepMuted || oldHasEnded) {
+        if (keepMuted) {
             if (outDeck) { outDeck.volume = 0; outDeck.muted = true; }
-            inDeck.muted = keepMuted;
+            inDeck.muted = true;
             inDeck.volume = deckTargetVolume(inDeck);
             return;
         }
 
-        const steps = 8;
+        // A regi klip a termeszetes vegeig teljes hangerovel szol; a fade
+        // csak a valtas pillanataban indul, a tenyleges hangerorol.
+        const outStartVolume = oldHasEnded ? 0 : Math.max(0, outDeck.volume || 0);
+        const steps = 12;
         const stepMs = Math.max(20, Math.round(durationMs / steps));
         let step = 0;
         inDeck.muted = false;
@@ -1003,8 +1036,8 @@
             }
             step++;
             const p = Math.min(1, step / steps);
-            if (outDeck) outDeck.volume = Math.max(0, masterVolume * (1 - p));
-            inDeck.volume = Math.min(deckTargetVolume(inDeck), deckTargetVolume(inDeck) * p);
+            if (outDeck) outDeck.volume = Math.max(0, outStartVolume * Math.cos(p * Math.PI / 2));
+            inDeck.volume = Math.min(deckTargetVolume(inDeck), deckTargetVolume(inDeck) * Math.sin(p * Math.PI / 2));
             if (step >= steps) {
                 cancelViewerAudioFade();
                 if (outDeck) { outDeck.volume = 0; outDeck.muted = true; }
@@ -1078,6 +1111,7 @@
 
         deck._c1SourceUrl = streamUrl;
         deck._c1SourceState = 'loading';
+        deck._c1LastLoadAt = Date.now();
         deck.preload = 'auto';
         if (preloadOnly) {
             deck.volume = 0;
@@ -1117,12 +1151,15 @@
     }
 
     /* 🍒 LOWER-THIRD DALINFÓ (IDŐ KIÍRÁS NÉLKÜL) */
-    function setCherryTrackCard(badgeText, rawTitle, isFlip = false) {
+    function setCherryTrackCard(badgeText, rawTitle, isFlip = false, meta = null) {
         const parsed = parseArtistAndTitle(rawTitle);
         if (c1CardTag) {
             c1CardTag.textContent = badgeText;
-            c1CardTag.style.background = badgeText.startsWith("MOST") ? "var(--cherry-red)" : (badgeText.startsWith("KÖVETKEZIK") ? "#f59e0b" : "#a855f7");
+            c1CardTag.style.background = (meta && meta.color && !badgeText.startsWith("KÖVETKEZIK") && !badgeText.startsWith("KÉSŐBB"))
+                ? meta.color
+                : (badgeText.startsWith("MOST") ? "var(--cherry-red)" : (badgeText.startsWith("KÖVETKEZIK") ? "#f59e0b" : "#a855f7"));
         }
+        if (window.CHERRY1_PROGRAM) window.CHERRY1_PROGRAM.setCardYear(meta ? meta.year : null);
         const artist = parsed.artist.toUpperCase();
         const title = parsed.title;
 
@@ -1154,11 +1191,10 @@
     }
 
     function updateUnderPlayerMetadata(currentClip, nextClip) {
-        if (aiPickBadge) aiPickBadge.classList.toggle('visible', !!(currentClip && currentClip.aiPick));
         if (underNowPlaying) {
             if (currentClip) {
                 const p = parseArtistAndTitle(currentClip.title);
-                underNowPlaying.innerHTML = `${currentClip.aiPick ? '<strong>AI VÁLASZT</strong> · ' : ''}<strong>${escapeHtml(p.artist)}</strong> ${p.title ? `– ${escapeHtml(p.title)}` : ''}`;
+                underNowPlaying.innerHTML = `${currentClip.aiPick ? `<strong>${aiBlockLabel(currentClip)}</strong> · ` : ''}<strong>${escapeHtml(p.artist)}</strong> ${p.title ? `– ${escapeHtml(p.title)}` : ''}`;
             } else {
                 underNowPlaying.innerHTML = `<strong>CHERRY1</strong> – ÉLŐ ADÁS`;
             }
@@ -1183,9 +1219,54 @@
         try { deck.__c1ClipUrl = streamUrl; } catch(e) {}
         if (!deck || !streamUrl) return;
         streamUrl = String(streamUrl);
+        const nowMs = Date.now();
+
+        const tryPlay = () => {
+            let playRequest;
+            try { playRequest = deck.play(); } catch (e) { playRequest = null; }
+            if (playRequest && typeof playRequest.then === 'function') {
+                playRequest.then(() => {
+                    if (deck === getActiveDeck() && unmuteBanner) unmuteBanner.style.display = 'none';
+                }).catch(() => {
+                    deck.muted = true;
+                    let retry;
+                    try { retry = deck.play(); } catch (e) { retry = null; }
+                    if (retry && typeof retry.catch === 'function') retry.catch(() => {});
+                    if (deck === getActiveDeck() && unmuteBanner) unmuteBanner.style.display = 'flex';
+                });
+            }
+        };
+
+        /* Belepes/refresh fekete kep javitasa: ugyanaz a forras betoltes
+           vagy seek kozben nem indul ujra, es nem kap uj seeket
+           masodpercenkent. Csak a cel-eltolast frissitjuk. */
+        if (deck._c1SourceUrl === streamUrl && deck._c1SourceState !== 'error') {
+            deck._c1PendingOffset = offsetSec;
+            deck._c1PendingOffsetAt = nowMs;
+            if (deck._c1PendingStartHandler) return;
+            if (deck.readyState >= 2 && !deck.seeking) {
+                if (!isLive && offsetSec > 0.75 && Math.abs((deck.currentTime || 0) - offsetSec) > 2.5) {
+                    try { deck.currentTime = offsetSec; } catch (e) {}
+                }
+                if (deck.paused && !deck.ended) tryPlay();
+                return;
+            }
+            if (deck.readyState < 2 || deck.seeking) return;
+        }
+        if (deck._c1SourceUrl === streamUrl && deck._c1SourceState === 'error' &&
+            nowMs - (deck._c1LastLoadAt || 0) < 10000) return;
+
         prepareDeckSource(deck, streamUrl, isLive, false);
+        deck._c1LastLoadAt = nowMs;
+        deck._c1PendingOffset = offsetSec;
+        deck._c1PendingOffsetAt = nowMs;
+        deck._c1SeekDone = false;
         const token = deck._c1PrepareToken;
         let started = false;
+
+        const targetOffset = () => isLive ? 0 : Math.max(0,
+            (Number(deck._c1PendingOffset) || 0) +
+            (Date.now() - (deck._c1PendingOffsetAt || nowMs)) / 1000);
 
         const tryStart = () => {
             if (started || deck._c1PrepareToken !== token || deck._c1SourceUrl !== streamUrl) return;
@@ -1196,23 +1277,18 @@
             deck.removeEventListener('canplay', tryStart);
             if (deck._c1PendingStartHandler === tryStart) deck._c1PendingStartHandler = null;
 
-            if (!isLive && offsetSec > 0 && Math.abs((deck.currentTime || 0) - offsetSec) > 0.75) {
-                try { deck.currentTime = offsetSec; } catch (e) {}
-            }
-
-            let playRequest;
-            try { playRequest = deck.play(); } catch (e) { playRequest = null; }
-            if (playRequest && typeof playRequest.then === 'function') {
-                playRequest.then(() => {
-                    if (deck === getActiveDeck() && unmuteBanner) unmuteBanner.style.display = 'none';
-                }).catch(() => {
-                    /* A következő deck néma előkészítése autoplay-biztos; csak az aktív decknél jelezzünk hangtiltást. */
-                    deck.muted = true;
-                    let retry;
-                    try { retry = deck.play(); } catch (e) { retry = null; }
-                    if (retry && typeof retry.catch === 'function') retry.catch(() => {});
-                    if (deck === getActiveDeck() && unmuteBanner) unmuteBanner.style.display = 'flex';
-                });
+            const target = targetOffset();
+            if (target > 0.75 && !deck._c1SeekDone &&
+                Math.abs((deck.currentTime || 0) - target) > 0.75) {
+                deck._c1SeekDone = true;
+                let played = false;
+                const go = () => { if (played) return; played = true; tryPlay(); };
+                deck.addEventListener('seeked', go, { once: true });
+                deck.addEventListener('canplay', go, { once: true });
+                setTimeout(go, 4000);
+                try { deck.currentTime = target; } catch (e) { go(); }
+            } else {
+                tryPlay();
             }
         };
 
@@ -1241,7 +1317,7 @@
 
             if (curTime >= 5 && curTime < 13 && !introTriggeredForTrack) {
                 introTriggeredForTrack = true;
-                setCherryTrackCard('MOST SZÓL', curClip.title, false);
+                setCherryTrackCard(aiBlockLabel(curClip), curClip.title, false, cardMetaForClip(curClip));
                 showCherryTrackCard();
                 setTimeout(() => {
                     if (introTriggeredForTrack && outroStep === 0) hideCherryTrackCard();
@@ -1268,12 +1344,17 @@
                 }
             }
 
-            // Faliora-kanonikus: rovidebb video eseten nem lepunk elore a
-            // menetrend szerinti vege elott; updateClock valt pontos idoben.
-            if (remaining <= 0.12 && remaining >= 0 && !isVideoTransitioning) {
+            // Profi TV-segue: az atmenet a klip TENYLEGES vegen indul, nem
+            // a menetrend szerinti vege elott. Hosszabb media eseten
+            // megvarjuk a valodi veget, igy a vege sosem vagodik le.
+            if (remaining <= 0.10 && remaining >= -0.5 && !deck.paused && !isVideoTransitioning) {
                 const nowHold = getBudapestNow();
-                const curSecHold = nowHold.getHours() * 3600 + nowHold.getMinutes() * 60 + nowHold.getSeconds();
-                if (curSecHold >= Number(curClip.endSec || 0) - 1) advanceToNextScheduledClip();
+                const curSecHold = nowHold.getHours() * 3600 + nowHold.getMinutes() * 60 + nowHold.getSeconds() + nowHold.getMilliseconds() / 1000;
+                const segueNext = schedule[(currentClipIndex + 1) % schedule.length];
+                if (curSecHold >= Number(curClip.endSec || 0) - 0.35 &&
+                    segueNext && !segueNext.isNews && !segueNext.isSpecialLink && !segueNext.isLiveStream) {
+                    advanceToNextScheduledClip();
+                }
             }
         };
 
@@ -1283,8 +1364,8 @@
             const curClip = (weekSchedules[todayKey] || [])[currentClipIndex];
             if (curClip && (curClip.isLiveStream || curClip.isNews)) return;
             const nowHold = getBudapestNow();
-            const curSecHold = nowHold.getHours() * 3600 + nowHold.getMinutes() * 60 + nowHold.getSeconds();
-            if (curClip && !curClip.isSpecialLink && curSecHold < Number(curClip.endSec || 0) - 1) return;
+            const curSecHold = nowHold.getHours() * 3600 + nowHold.getMinutes() * 60 + nowHold.getSeconds() + nowHold.getMilliseconds() / 1000;
+            if (curClip && !curClip.isSpecialLink && curSecHold < Number(curClip.endSec || 0) - 0.35) return;
             advanceToNextScheduledClip();
         };
     }
@@ -1295,18 +1376,18 @@
         const nextClip = schedule[(currentClipIndex + 1) % schedule.length];
         const laterClip = schedule[(currentClipIndex + 2) % schedule.length];
 
-        setCherryTrackCard("MOST SZÓL", curClip.title, false);
+        setCherryTrackCard(aiBlockLabel(curClip), curClip.title, false, cardMetaForClip(curClip));
         showCherryTrackCard();
 
         outroStepTimer = setTimeout(() => {
             if (sId !== playbackSessionId) return;
             outroStep = 2;
-            if (nextClip) setCherryTrackCard("KÖVETKEZIK", nextClip.title, true);
+            if (nextClip) setCherryTrackCard("KÖVETKEZIK", nextClip.title, true, cardMetaForClip(nextClip));
 
             outroStepTimer = setTimeout(() => {
                 if (sId !== playbackSessionId) return;
                 outroStep = 3;
-                if (laterClip) setCherryTrackCard("KÉSŐBB", laterClip.title, true);
+                if (laterClip) setCherryTrackCard("KÉSŐBB", laterClip.title, true, cardMetaForClip(laterClip));
 
                 outroStepTimer = setTimeout(() => {
                     if (sId !== playbackSessionId) return;
@@ -1386,6 +1467,15 @@
             return;
         }
 
+        // Ha az elozo klip valodi vege tulnyult az idosavon, a kovetkezo
+        // klip faliora-pozicioban csatlakozik, a szinkron nem csuszik el.
+        const joinNow = getBudapestNow();
+        const joinWall = joinNow.getHours()*3600 + joinNow.getMinutes()*60 + joinNow.getSeconds() + joinNow.getMilliseconds()/1000;
+        let joinOffsetSec = 0;
+        if (customTargetIndex === -1 && newClip && !newClip.isNews && !newClip.isSpecialLink && !newClip.isLiveStream &&
+            joinWall >= Number(newClip.startSec || 0) + 1.2 && joinWall < Number(newClip.endSec || 0) - 5) {
+            joinOffsetSec = joinWall - Number(newClip.startSec || 0);
+        }
         currentClipIndex = nextIdx;
         playbackScheduleDateKey = todayKey;
         const nextUpcomingClip = schedule[(currentClipIndex + 1) % schedule.length];
@@ -1476,13 +1566,13 @@
             incomingDeck.classList.add('active','incoming-top');
             /* regi deck marad kepen az uj alatt */
             activeDeckName = incomingDeckName;
-            performViewerAudioCrossfade(currentDeck, incomingDeck, 320);
+            performViewerAudioCrossfade(currentDeck, incomingDeck, 600);
 
             setTimeout(() => {
                 currentDeck.classList.remove('active', 'fading-out'); incomingDeck.classList.remove('incoming-top');
                 purgeDeck(currentDeck);
                 isVideoTransitioning = false;
-            }, 720);
+            }, 650);
 
             if (stingerCurtain) {
                 stingerCurtain.className = 'stinger-wipe-curtain wipe-out';
@@ -1496,15 +1586,14 @@
         incomingDeck.addEventListener('error', failTransition);
         /* Ne ragadjunk örökre váltási állapotban, ha a forrás nem indítható el. */
         transitionWatchdog = setTimeout(failTransition, 12000);
-        playMediaSource(incomingDeck, nextSrc, 0, Boolean(newClip.isLiveStream), false);
+        playMediaSource(incomingDeck, nextSrc, joinOffsetSec, Boolean(newClip.isLiveStream), false);
     }
 
     /* 📰 HÍRADÓ ÉS IDŐJÁRÁS MOTOR (TŰPONTOS ÓRA:00 KEZDÉSSEL ÉS TELJES IDŐJÁRÁSSAL) */
     function isNewsEnabledForHour(h) {
-        if (h === 0) return Boolean(enableMidnightNews);
-        const hh = `${String(h).padStart(2, '0')}:00`;
-        const inside = (newsStartTime <= newsEndTime) ? (hh >= newsStartTime && hh <= newsEndTime) : (hh >= newsStartTime || hh <= newsEndTime);
-        return Boolean(enableDaytimeNews && inside);
+        // Hirek orankent 06:00-23:00 kozott, csak ha a studioban a
+        // hirblokk-kapcsolo BE allasban van (felho-szinkron).
+        return enableDaytimeNews && h >= 6 && h <= 23;
     }
 
     function startHourlyNewsBulletin(isMidnight = false, startImmediately = false) {
@@ -1746,25 +1835,25 @@
             activeWeatherTier = tier;
             magWeatherDashboard.style.display = 'flex';
             weatherRichCardsContainer.innerHTML = '';
-            let titleTxt = '⛅ GOOGLE WEATHER · MAGYARORSZÁG';
+            let titleTxt = '⛅ IDŐJÁRÁS · MAGYARORSZÁG';
             let list = cachedWeatherData;
-            if (tier === 2) { titleTxt = '⛅ GOOGLE WEATHER · VILÁGVÁROSOK'; list = cachedWorldWeatherData; }
-            else if (tier === 3) { titleTxt = '🌋 GOOGLE WEATHER · EXTRÉM PONTOK'; list = cachedExtremeWeatherData; }
+            if (tier === 2) { titleTxt = '⛅ IDŐJÁRÁS · VILÁGVÁROSOK'; list = cachedWorldWeatherData; }
+            else if (tier === 3) { titleTxt = '🌋 IDŐJÁRÁS · EXTRÉM PONTOK'; list = cachedExtremeWeatherData; }
             if (weatherDashTitleTxt) weatherDashTitleTxt.textContent = titleTxt;
 
             if (!list || list.length === 0) {
                 weatherRichCardsContainer.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:18px;color:#cbd5e1;font-weight:700;">Az időjárási adatok pillanatnyilag nem érhetők el; a következő frissítésnél újrapróbáljuk.</div>';
             } else {
-                const val = v => (v === null || v === undefined || v === '') ? '—' : v;
+                const val = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) ? '—' : Number(v).toLocaleString('hu-HU', { maximumFractionDigits: 1 });
                 weatherRichCardsContainer.innerHTML = list.slice(0, 8).map(c => `
                     <div class="weather-card-rich">
                         <div class="wcr-city">${escapeHtml(String(c.name || '').toUpperCase())}</div>
-                        <div class="wcr-main-row"><div class="wcr-icon-desc">${c.iconUrl ? `<img class="wcr-icon-img" src="${escapeHtml(c.iconUrl)}" alt="" loading="eager" decoding="async">` : `<span>${escapeHtml(c.icon || '☀️')}</span>`}<span>${escapeHtml(c.desc || 'Időjárás')}</span></div><div class="wcr-temp">${c.temp !== null && c.temp !== undefined ? (Number(c.temp) > 0 ? '+' : '') + c.temp + '°C' : '—'}</div></div>
+                        <div class="wcr-main-row"><div class="wcr-icon-desc"><span>${escapeHtml(c.icon || '☀️')}</span><span>${escapeHtml(c.desc || 'Időjárás')}</span></div><div class="wcr-temp">${c.temp !== null && c.temp !== undefined ? (Number(c.temp) > 0 ? '+' : '') + c.temp + '°C' : '—'}</div></div>
                         <div class="wcr-feels">Hőérzet <strong>${val(c.feelsLike)}${c.feelsLike != null ? '°C' : ''}</strong></div>
                         <div class="wcr-details-grid">
                             <span>Felhőzet <strong>${val(c.cloudCover)}${c.cloudCover != null ? '%' : ''}</strong></span><span>Pára <strong>${val(c.humidity)}${c.humidity != null ? '%' : ''}</strong></span>
-                            <span>Szél <strong>${val(c.wind)}${c.wind != null ? ' km/h' : ''}</strong></span><span>Nyomás <strong>${val(c.pressure)}${c.pressure != null ? ' hPa' : ''}</strong></span>
-                            <span>Csapadék <strong>${val(c.precipitation)}${c.precipitation != null ? '%' : ''}</strong></span><span>UV-index <strong>${val(c.uvIndex)}</strong></span>
+                            <span>Szél <strong>${val(c.wind)}${c.wind != null ? ' km/h' : ''}</strong></span><span>Lökés <strong>${val(c.gust)}${c.gust != null ? ' km/h' : ''}</strong></span><span>Nyomás <strong>${val(c.pressure)}${c.pressure != null ? ' hPa' : ''}</strong></span>
+                            <span>Csapadék <strong>${val(c.precipitation)}${c.precipitation != null ? ' mm' : ''}</strong></span><span>Csap. esély <strong>${val(c.precipitationProb)}${c.precipitationProb != null ? '%' : ''}</strong></span><span>UV-index <strong>${val(c.uvIndex)}</strong></span>
                         </div>
                     </div>`).join('');
             }
@@ -1827,7 +1916,7 @@
         const curSecAfterNews = nowAfterNews.getHours() * 3600 + nowAfterNews.getMinutes() * 60 + nowAfterNews.getSeconds();
         const wallItem = (weekSchedules[getSelectedDateKey(0)] || [])
             .find(item => item && curSecAfterNews >= Number(item.startSec || 0) && curSecAfterNews < Number(item.endSec || 0));
-        const waitMs = (wallItem && wallItem.isNews)
+        const waitMs = (enableDaytimeNews && wallItem && wallItem.isNews)
             ? Math.min(600000, Math.max(0, (Number(wallItem.endSec) - curSecAfterNews) * 1000))
             : 0;
         if (waitMs > 0) setTimeout(() => { syncToCurrentWallClockTime(); }, waitMs);
@@ -1836,7 +1925,7 @@
             introTriggeredForTrack = true;
             const clip = (weekSchedules[getSelectedDateKey(0)] || [])[currentClipIndex];
             if (clip) {
-                setCherryTrackCard("MOST SZÓL", clip.title, true);
+                setCherryTrackCard(aiBlockLabel(clip), clip.title, true, cardMetaForClip(clip));
                 showCherryTrackCard();
             }
             setTimeout(hideCherryTrackCard, 7000);
@@ -1844,18 +1933,34 @@
     }
 
     /* 📰 ALSÓ HÍRSÁV */
+    let crawlerStories = [];
+    let crawlerStoryIndex = 0;
     function startBottomNewsCrawler() {
         if (isHourlyNewsRunning || isTrackCardOpen || isCrawlerActive || rawNewsStories.length === 0) return;
+        crawlerStories = window.CHERRY1_PROGRAM
+            ? window.CHERRY1_PROGRAM.buildInfoStories(rawNewsStories)
+            : rawNewsStories.slice(0, 1);
+        if (!crawlerStories.length) return;
         isCrawlerActive = true;
-        const it = rawNewsStories[0];
+        crawlerStoryIndex = 0;
+        showCrawlerStory();
+    }
+    function showCrawlerStory() {
+        if (!isCrawlerActive || crawlerStoryIndex >= crawlerStories.length) {
+            endBottomNewsCrawler();
+            return;
+        }
+        const it = crawlerStories[crawlerStoryIndex];
         if (bncSourceLbl) bncSourceLbl.textContent = (it.source || "INDEX").toUpperCase();
         if (bncHeadlineLbl) bncHeadlineLbl.textContent = it.title;
-
         if (tvBottomNewsCrawler) {
             tvBottomNewsCrawler.classList.remove('comb-out');
             tvBottomNewsCrawler.classList.add('comb-in');
         }
-        crawlerTimer = setTimeout(endBottomNewsCrawler, 14000);
+        crawlerTimer = setTimeout(() => {
+            crawlerStoryIndex++;
+            showCrawlerStory();
+        }, 11000);
     }
 
     function endBottomNewsCrawler() {
@@ -2015,7 +2120,10 @@
             // nem ugrunk a kovetkezore a faliora miatt.
             const overrunHold = Boolean(deckNow && !deckNow.ended && !deckNow.paused &&
                 curSec >= Number(curClip.endSec || 0) && curSec < Number(curClip.endSec || 0) + 12);
-            if (!endedEarlyHold && !overrunHold && (!inSlot || drift > 5)) syncToCurrentWallClockTime();
+            const loadingHold = Boolean(deckNow && deckNow._c1SourceState !== 'error' &&
+                (deckNow.readyState < 2 || deckNow.seeking) &&
+                Date.now() - (deckNow._c1LastLoadAt || 0) < 20000);
+            if (!endedEarlyHold && !overrunHold && !loadingHold && (!inSlot || drift > 5)) syncToCurrentWallClockTime();
         }
         if (!isHourlyNewsRunning && !isVideoTransitioning) {
             const scheduledSpecialIdx = sched.findIndex(item => item && (item.isSpecialLink || item.isLiveStream) &&
@@ -2028,7 +2136,16 @@
                 // Csak időzített különműsort zárunk le endSec alapján; zenét nem vágunk le becsült idővel.
                 advanceToNextScheduledClip();
             } else if (curClip && !curClip.isNews && !curClip.isLiveStream && !curClip.isSpecialLink && activeDeck &&
-                       ((activeDeck.ended && curSec >= Number(curClip.endSec || 0) - 1) ||
+                       !(sched[(currentClipIndex + 1) % sched.length] || {}).isNews &&
+                       !(sched[(currentClipIndex + 1) % sched.length] || {}).isSpecialLink &&
+                       (curSec + getBudapestNow().getMilliseconds() / 1000) >= Number(curClip.endSec || 0) - 0.35 &&
+                       (activeDeck.ended || (Number.isFinite(activeDeck.duration) && activeDeck.duration > 10 &&
+                        activeDeck.duration - (activeDeck.currentTime || 0) <= 0.10 && !activeDeck.paused))) {
+                // Profi TV-segue: atusztatas csak a klip TENYLEGES vegen,
+                // nem a menetrend szerinti vege elott; a vege nem vagodik le.
+                advanceToNextScheduledClip();
+            } else if (curClip && !curClip.isNews && !curClip.isLiveStream && !curClip.isSpecialLink && activeDeck &&
+                       ((activeDeck.ended && (curSec + getBudapestNow().getMilliseconds() / 1000) >= Number(curClip.endSec || 0) - 0.35) ||
                         curSec >= Number(curClip.endSec || 0) + 12)) {
                 // Rovid klipnel az utolso kepkocka marad a valtasig (nincs
                 // fekete, nincs visszaugras); hosszu klipnel legfeljebb
@@ -2082,10 +2199,14 @@
         if (fIdx === currentClipIndex && !clip.isLiveStream) {
             const deckNow = getActiveDeck();
             const offsetNow = startOffset || Math.max(0, curSec - Number(clip.startSec || 0));
-            if (deckNow && deckNow._c1SourceUrl === String(clip.url || BACKUP_STREAM) && deckNow.readyState >= 2) {
-                const drift = Math.abs((deckNow.currentTime || 0) - offsetNow);
-                if (drift > 2.5) { try { deckNow.currentTime = offsetNow; } catch(e){} }
-                if (deckNow.paused) deckNow.play().catch(() => {});
+            if (deckNow && deckNow._c1SourceUrl === String(clip.url || BACKUP_STREAM) && deckNow._c1SourceState !== 'error') {
+                deckNow._c1PendingOffset = offsetNow;
+                deckNow._c1PendingOffsetAt = Date.now();
+                if (deckNow.readyState >= 2 && !deckNow.seeking) {
+                    const drift = Math.abs((deckNow.currentTime || 0) - offsetNow);
+                    if (drift > 2.5) { try { deckNow.currentTime = offsetNow; } catch(e){} }
+                    if (deckNow.paused && !deckNow.ended) deckNow.play().catch(() => {});
+                }
                 evaluateAgeRatingVisibility();
                 return;
             }
@@ -2134,11 +2255,11 @@
     function setTvVolume(v) {
         cancelViewerAudioFade();
         masterVolume = parseFloat(v);
-        deckA.volume = masterVolume;
-        deckB.volume = masterVolume;
+        const activeDeck = getActiveDeck();
+        if (activeDeck) { activeDeck.volume = masterVolume; activeDeck.muted = false; }
+        const inactiveDeck = getInactiveDeck();
+        if (inactiveDeck) { inactiveDeck.volume = 0; inactiveDeck.muted = true; }
         if (newsBgVideo) newsBgVideo.volume = masterVolume;
-        deckA.muted = false;
-        deckB.muted = false;
         const btn = document.getElementById('btn-mute-toggle');
         if (btn) btn.textContent = masterVolume === 0 ? "🔇 Néma" : "🔊 Némítás";
     }
@@ -2147,8 +2268,9 @@
         cancelViewerAudioFade();
         const cur = getActiveDeck();
         const isMuted = !cur.muted;
-        deckA.muted = isMuted;
-        deckB.muted = isMuted;
+        cur.muted = isMuted;
+        const inactiveDeck = getInactiveDeck();
+        if (inactiveDeck) { inactiveDeck.muted = true; inactiveDeck.volume = 0; }
         if (newsBgVideo) newsBgVideo.muted = isMuted;
         const btn = document.getElementById('btn-mute-toggle');
         if (btn) btn.textContent = isMuted ? "🔇 Néma" : "🔊 Némítás";
@@ -2176,9 +2298,11 @@
     }
 
     /* 🌐 FELHŐ SZINKRONIZÁCIÓ */
-    async function syncCloudSettings() {
+    async function syncCloudSettings(preloaded) {
         try {
-            const settings = await fetch(`${WORKER_URL}/api/radio/settings?_t=${Date.now()}`).then(r => r.json());
+            const settings = (preloaded && typeof preloaded === 'object')
+                ? preloaded
+                : await fetch(`${WORKER_URL}/api/radio/settings?_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json());
             if (settings && typeof settings === 'object') {
                 if (settings.logo_corner) {
                     watermarkAnchor.className = (settings.logo_corner === 'top-left') ? 'tv-watermark-anchor pos-top-left' : 'tv-watermark-anchor pos-top-right';
@@ -2195,8 +2319,17 @@
                 if (settings.is_rating_24h !== undefined) isRating24hMode = Boolean(settings.is_rating_24h);
                 if (settings.rating_start) ratingStartTime = settings.rating_start;
                 if (settings.rating_end) ratingEndTime = settings.rating_end;
-                if (settings.enable_daytime_news !== undefined) enableDaytimeNews = Boolean(settings.enable_daytime_news);
+                if (settings.enable_daytime_news !== undefined) {
+                    const wasDaytimeNews = enableDaytimeNews;
+                    enableDaytimeNews = Boolean(settings.enable_daytime_news);
+                    // Kikapcsolaskor a futo hirblokk azonnal zarul, zene jon.
+                    if (wasDaytimeNews && !enableDaytimeNews && isHourlyNewsRunning && !isMidnightEdition) {
+                        endHourlyNewsBulletin();
+                    }
+                }
                 if (settings.enable_midnight_news !== undefined) enableMidnightNews = Boolean(settings.enable_midnight_news);
+                if (settings.enable_ai_night !== undefined) window.c1AiNightEnabled = Boolean(settings.enable_ai_night);
+                if (settings.enable_ai_daily !== undefined) window.c1AiDailyEnabled = Boolean(settings.enable_ai_daily);
                 if (settings.news_start) newsStartTime = settings.news_start;
                 if (settings.news_end) newsEndTime = settings.news_end;
                 if (settings.news_bg_url) customNewsBgVideoUrl = settings.news_bg_url;
@@ -2287,58 +2420,98 @@
         await refreshViewerWeatherData(false);
     }
 
+    // Open-Meteo helyszinek: ingyenes, kulcs nelkul, tizedes pontos pillanatnyi adatok.
+    const OPEN_METEO_CITIES = [
+        { name: "Budapest", lat: 47.4979, lon: 19.0402 }, { name: "Debrecen", lat: 47.5316, lon: 21.6273 },
+        { name: "Szeged", lat: 46.2530, lon: 20.1414 }, { name: "Miskolc", lat: 48.1035, lon: 20.7784 },
+        { name: "Pécs", lat: 46.0727, lon: 18.2323 }, { name: "Győr", lat: 47.6875, lon: 17.6504 },
+        { name: "Nyíregyháza", lat: 47.9554, lon: 21.7167 }, { name: "Kecskemét", lat: 46.9075, lon: 19.6917 },
+        { name: "London", lat: 51.5074, lon: -0.1278 }, { name: "Párizs", lat: 48.8566, lon: 2.3522 },
+        { name: "New York", lat: 40.7128, lon: -74.0060 }, { name: "Róma", lat: 41.9028, lon: 12.4964 },
+        { name: "Berlin", lat: 52.5200, lon: 13.4050 }, { name: "Bécs", lat: 48.2082, lon: 16.3738 },
+        { name: "Madrid", lat: 40.4168, lon: -3.7038 }, { name: "Tokió", lat: 35.6762, lon: 139.6503 },
+        { name: "Ojmjakon", lat: 63.4641, lon: 142.7737 }, { name: "Death Valley", lat: 36.5323, lon: -116.9325 },
+        { name: "Atacama", lat: -23.8634, lon: -69.1328 }, { name: "Mawsynram", lat: 25.2975, lon: 91.5826 },
+        { name: "Déli-sark", lat: -89.9999, lon: 0.0000 }, { name: "Dubaj", lat: 25.2048, lon: 55.2708 },
+        { name: "Reykjavík", lat: 64.1466, lon: -21.9426 }, { name: "Zugspitze", lat: 47.4211, lon: 10.9853 }
+    ];
+    function openMeteoCondition(code, isDay) {
+        if (code === 0) return { icon: isDay ? "☀️" : "🌙", desc: "Tiszta idő" };
+        if (code === 1) return { icon: isDay ? "🌤️" : "🌙", desc: "Derült" };
+        if (code === 2) return { icon: "⛅", desc: "Közepesen felhős" };
+        if (code === 3) return { icon: "☁️", desc: "Borult" };
+        if (code === 45 || code === 48) return { icon: "🌫️", desc: "Köd" };
+        if (code >= 51 && code <= 57) return { icon: "🌦️", desc: "Szitálás" };
+        if (code >= 61 && code <= 67) return { icon: "🌧️", desc: "Eső" };
+        if (code >= 71 && code <= 77) return { icon: "🌨️", desc: "Havazás" };
+        if (code >= 80 && code <= 82) return { icon: "🌦️", desc: "Zápor" };
+        if (code === 85 || code === 86) return { icon: "🌨️", desc: "Hózápor" };
+        if (code >= 95) return { icon: "⛈️", desc: "Zivatar" };
+        return { icon: "🌡️", desc: "Változékony" };
+    }
+    function normalizeOpenMeteo(city, data) {
+        const c = data && data.current;
+        if (!c || !Number.isFinite(Number(c.temperature_2m))) return null;
+        const h = data.hourly || {};
+        let hi = 0;
+        if (Array.isArray(h.time) && c.time) { const ix = h.time.indexOf(String(c.time).slice(0, 13) + ":00"); if (ix >= 0) hi = ix; }
+        const num = (v, d) => Number.isFinite(Number(v)) ? Math.round(Number(v) * Math.pow(10, d)) / Math.pow(10, d) : null;
+        const cond = openMeteoCondition(Number(c.weather_code), Number(c.is_day) === 1);
+        return {
+            name: city.name,
+            temp: num(c.temperature_2m, 1),
+            feelsLike: num(c.apparent_temperature, 1),
+            humidity: num(c.relative_humidity_2m, 0),
+            wind: num(c.wind_speed_10m, 1),
+            gust: num(c.wind_gusts_10m, 1),
+            pressure: num(c.pressure_msl, 1),
+            cloudCover: num(c.cloud_cover, 0),
+            precipitation: num(c.precipitation, 1),
+            precipitationProb: Array.isArray(h.precipitation_probability) ? num(h.precipitation_probability[hi], 0) : null,
+            uvIndex: Array.isArray(h.uv_index) ? num(h.uv_index[hi], 1) : null,
+            desc: cond.desc, icon: cond.icon, currentTime: c.time || '', isOpenMeteo: true
+        };
+    }
+    async function fetchOpenMeteoGroups() {
+        const url = "https://api.open-meteo.com/v1/forecast?latitude=" + OPEN_METEO_CITIES.map(c => c.lat).join(",")
+            + "&longitude=" + OPEN_METEO_CITIES.map(c => c.lon).join(",")
+            + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_gusts_10m"
+            + "&hourly=uv_index,precipitation_probability&forecast_days=1&timezone=auto";
+        const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timeout = controller ? setTimeout(() => controller.abort(), 12000) : null;
+        try {
+            const response = await fetch(url, controller ? { cache: 'no-store', signal: controller.signal } : { cache: 'no-store' });
+            if (!response.ok) throw new Error("Open-Meteo HTTP " + response.status);
+            const payload = await response.json();
+            const arr = Array.isArray(payload) ? payload : [payload];
+            const items = OPEN_METEO_CITIES.map((city, i) => normalizeOpenMeteo(city, arr[i]));
+            return { hu: items.slice(0, 8).filter(Boolean), world: items.slice(8, 16).filter(Boolean), extreme: items.slice(16, 24).filter(Boolean) };
+        } finally { if (timeout) clearTimeout(timeout); }
+    }
+
     async function refreshViewerWeatherData(force = false) {
         const hasCache = cachedWeatherData.length || cachedWorldWeatherData.length || cachedExtremeWeatherData.length;
-        if (!force && hasCache && viewerWeatherLastFetchAt && Date.now() - viewerWeatherLastFetchAt < 4 * 60 * 1000) return true;
+        if (!force && hasCache && viewerWeatherLastFetchAt && Date.now() - viewerWeatherLastFetchAt < 5 * 60 * 1000) return true;
         if (viewerWeatherFetchPromise) return viewerWeatherFetchPromise;
         viewerWeatherFetchPromise = (async () => {
-            const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-            const timeout = controller ? setTimeout(() => controller.abort(), 9000) : null;
             try {
-                const url = `${GOOGLE_WEATHER_ENDPOINT}?${force ? 'refresh=1&' : ''}_t=${Date.now()}`;
-                const response = await fetch(url, controller ? { cache: 'no-store', signal: controller.signal } : { cache: 'no-store' });
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const w = await response.json();
-                if (!w || !w.groups) throw new Error('Hiányzó időjárási adatok');
-                const hu = Array.isArray(w.groups.hu) ? w.groups.hu : [];
-                const world = Array.isArray(w.groups.world) ? w.groups.world : [];
-                const extreme = Array.isArray(w.groups.extreme) ? w.groups.extreme : [];
-                // Üres/hibás válasz nem törölheti a legutóbbi valós adatokat.
-                if (hu.length) cachedWeatherData = hu;
-                if (world.length) cachedWorldWeatherData = world;
-                if (extreme.length) cachedExtremeWeatherData = extreme;
-                const updated = hu.length + world.length + extreme.length;
+                const groups = await fetchOpenMeteoGroups();
+                if (groups.hu.length) cachedWeatherData = groups.hu;
+                if (groups.world.length) cachedWorldWeatherData = groups.world;
+                if (groups.extreme.length) cachedExtremeWeatherData = groups.extreme;
+                const updated = groups.hu.length + groups.world.length + groups.extreme.length;
                 if (updated) {
                     viewerWeatherLastFetchAt = Date.now();
                     try {
                         localStorage.setItem(VIEWER_WEATHER_CACHE_KEY, JSON.stringify({
                             timestamp: viewerWeatherLastFetchAt,
-                            hu: cachedWeatherData,
-                            world: cachedWorldWeatherData,
-                            extreme: cachedExtremeWeatherData
+                            hu: cachedWeatherData, world: cachedWorldWeatherData, extreme: cachedExtremeWeatherData
                         }));
                     } catch (_) {}
                 }
-                // Kis méretű időjárásikonok alacsony hálózati prioritással előtöltve;
-                // ne versenyezzenek a videó pufferelésével gyenge TV-hardveren.
-                if (force && updated) {
-                    [...cachedWeatherData, ...cachedWorldWeatherData, ...cachedExtremeWeatherData].slice(0, 48).forEach(c => {
-                        if (c && c.iconUrl && /^https:\/\//i.test(c.iconUrl)) {
-                            const img = new Image();
-                            img.decoding = 'async';
-                            try { img.fetchPriority = 'low'; } catch (_) {}
-                            img.src = c.iconUrl;
-                        }
-                    });
-                }
-                // A látható kártyasort nem rajzoljuk újra a hálózati válasz érkezésekor:
-                // az új adatok a következő kategóriaoldal kirajzolásakor jelennek meg, villanás nélkül.
                 return updated > 0 || hasCache;
             } catch (e) {
-                // A korábbi cache marad érvényben; a hírblokk nem vár hálózati választ.
                 return Boolean(hasCache);
-            } finally {
-                if (timeout) clearTimeout(timeout);
             }
         })().finally(() => { viewerWeatherFetchPromise = null; });
         return viewerWeatherFetchPromise;
@@ -2409,24 +2582,23 @@
         viewerInitialized = true;
         pingViewer();
 
-        setInterval(syncCloudSettings, 15 * 1000);
-        setInterval(loadCloudSchedule, 60 * 1000); // a nagy menetrend gyakoribb ujraolvasasa gyenge TV-n akasztana
+        // Realtime szinkron: az overlay 1 mp-enkent figyeli a beallitasokat es
+        // esemenyben adja at; adasmenet-valtozaskor azonnal ujraolvasunk.
+        // Az intervallumok csak biztonsagi tartalekok.
+        window.addEventListener('c1-settings', (e) => syncCloudSettings(e.detail));
+        window.addEventListener('c1-schedule-rev', () => loadCloudSchedule());
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible') { syncCloudSettings(); loadCloudSchedule(); }
+        });
+        setInterval(syncCloudSettings, 30 * 1000);
+        setInterval(loadCloudSchedule, 15 * 1000);
         setInterval(fetchNewsAndWeather, 5 * 60 * 1000);
         setInterval(pingViewer, 45 * 1000);
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261213i"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261215f"></script>
 
-<script>
-(function(){function tick(){var c=document.getElementById('tv-cherry-track-card');if(!c)return;
-var el=c.querySelector('.c1-card-clock');
-if(!el){el=document.createElement('div');el.className='c1-card-clock';
-var notes=c.querySelector('.c1-card-notes');var right=c.querySelector('.c1-card-right');
-if(right){right.appendChild(el);}else if(notes){notes.innerHTML='';notes.appendChild(el);}else{c.appendChild(el);}}
-try{el.textContent=new Intl.DateTimeFormat('hu-HU',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'Europe/Budapest'}).format(new Date());}catch(e){}}
-tick();setInterval(tick,1000);})();
-</script>
 
 <style>
 /* Viragos dalkartya hatter, egy ora, semmi nem torik egymas ala */
@@ -2440,11 +2612,7 @@ tick();setInterval(tick,1000);})();
  linear-gradient(100deg,rgba(24,8,28,.96),rgba(8,12,24,.94) 55%,rgba(36,10,30,.96))!important}
 .tv-cherry-track-card *{white-space:nowrap!important}
 .c1-card-tag{font-size:clamp(1rem,1.6cqw,1.45rem)!important;padding:.5cqw 2.2cqw!important}
-.c1-card-clock{font-size:clamp(1.15rem,1.8cqw,1.6rem)!important;color:#ffe9a8!important}
 </style>
-<script>
-(function(){var c=document.getElementById('tv-cherry-track-card');if(!c)return;var clocks=c.querySelectorAll('.c1-card-clock');for(var i=1;i<clocks.length;i++)clocks[i].remove();})();
-</script>
 
 <style>
 /* Vegleges dalkartya a render alapjan, auto betumeret */
@@ -2489,53 +2657,6 @@ if(window.c1SeasonalTheme!=='alap')document.body.classList.add('c1-theme-'+windo
 document.querySelectorAll('.tv-watermark-anchor').forEach(function(w){w.style.position=w.style.position||'absolute';var d=w.querySelector('.c1-seasonal-decor');if(!d){d=document.createElement('div');d.className='c1-seasonal-decor';w.appendChild(d);}d.innerHTML=t.decor;
 var g=w.querySelector('.c1-seasonal-greeting');if(!g){g=document.createElement('div');g.className='c1-seasonal-greeting';w.appendChild(g);}g.textContent=t.greet;});
 document.querySelectorAll('[data-seasonal-btn]').forEach(function(b){b.classList.toggle('active-toggle',b.getAttribute('data-seasonal-btn')===window.c1SeasonalTheme);});};
-</script>
-
-<style>
-/* Max 2 mp fekete vedelem + nagyobb logo + grafikusabb musorcim */
-.tv-watermark-anchor{transform:scale(1.15)!important;transform-origin:top right}
-.tv-watermark-anchor.pos-top-left{transform-origin:top left}
-.c1-card-tag{background:linear-gradient(90deg,#e0113f,#ff2e63 55%,#ff8fa5)!important;border:2px solid #fff!important;box-shadow:0 4px 18px rgba(224,17,63,.45)!important;letter-spacing:2.5px!important}
-.c1-card-artist{background:linear-gradient(90deg,#fff,#ffe9a8);-webkit-background-clip:text;background-clip:text;color:transparent!important;text-shadow:none!important}
-.c1-black-slate{position:absolute;inset:0;z-index:5;display:none;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 42%,rgba(255,105,150,.35),transparent 42%),linear-gradient(140deg,#241040,#3b0f2e);color:#fff;font-weight:900;letter-spacing:3px;font-size:2.2cqw}
-</style>
-<script>
-(function(){var lastT=-1,stallSince=0,slate=null;
-function decks(){return Array.prototype.slice.call(document.querySelectorAll('video.tv-video-deck,video'));}
-function visibleDeck(){var ds=decks().filter(function(d){return d.offsetParent!==null||d.getClientRects().length;});ds.sort(function(a,b){return (parseFloat(getComputedStyle(b).opacity)||0)-(parseFloat(getComputedStyle(a).opacity)||0);});return ds[0];}
-function ensureSlate(deck){if(slate)return slate;var host=deck&&deck.parentElement;if(!host)return null;slate=document.createElement('div');slate.className='c1-black-slate';slate.textContent='🍒 CHERRY1';host.appendChild(slate);return slate;}
-setInterval(function(){var d=visibleDeck();if(!d)return;var now=Date.now();
-var playing=!d.paused&&!d.ended&&d.readyState>=2&&Math.abs(d.currentTime-lastT)>0.01;
-if(playing){lastT=d.currentTime;stallSince=0;if(slate)slate.style.display='none';return;}
-if(!stallSince)stallSince=now;
-if(now-stallSince>2000){var s=ensureSlate(d);if(s)s.style.display='flex';
- var other=decks().filter(function(x){return x!==d&&x.readyState>=2&&!x.ended;})[0];
- if(other){other.style.opacity='1';other.style.zIndex='6';if(other.paused)other.play().catch(function(){});}}
-},500);})();
-</script>
-
-<style>
-.tv-watermark-anchor{transform:scale(1.04)!important}
-.c1-program-label{position:absolute;top:18px;left:18px;z-index:59;padding:8px 16px;border-radius:999px;background:rgba(10,10,24,.42);border:1px solid rgba(255,143,165,.5);color:#fff;font-family:'Outfit',sans-serif;font-size:15px;font-weight:900;letter-spacing:1.6px;text-shadow:0 1px 4px rgba(0,0,0,.8);pointer-events:none;white-space:nowrap}
-</style>
-<script>
-(function(){function labelFor(clip){if(!clip)return '🍒 CHERRY1 MUSIC';
- var b=String(clip.aiBlock||clip.block||'');
- if(b)return '🤖 '+b.toUpperCase();
- if(clip.aiPick)return '🤖 AI VÁLASZT';
- var t=String(clip.title||clip.artist||'');
- if(/hírek|hirek/i.test(t))return '📰 HÍREK RÖVIDEN';
- return '🍒 CHERRY1 MUSIC';}
-function tick(){try{var host=document.querySelector('.tv-screen-container,#tv-screen-container')||document.body;
- var el=host.querySelector('.c1-program-label');if(!el){el=document.createElement('div');el.className='c1-program-label';host.appendChild(el);}
- var now=new Date();var key=now.toLocaleDateString('en-CA',{timeZone:'Europe/Budapest'});
- var secs=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Budapest',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(now).split(':').reduce(function(a,v,i){return a+Number(v)*[3600,60,1][i];},0));
- var day=(typeof weekSchedules!=='undefined'&&weekSchedules[key])||[];
- var clip=day.find(function(c){return secs>=c.startSec&&secs<c.startSec+(c.duration||0);});
- var aiBadge=document.getElementById('ai-pick-badge');
- el.style.display=(aiBadge&&aiBadge.classList.contains('visible'))?'none':'block';
- el.textContent=labelFor(clip);}catch(e){}}
-tick();setInterval(tick,1000);})();
 </script>
 </body>
 </html>
