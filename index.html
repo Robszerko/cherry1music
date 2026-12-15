@@ -413,9 +413,6 @@
         z-index: 2147483647 !important;
     }
     .tv-age-rating-container.rating-visible { opacity: 0.95; transform: scale(1); }
-    .ai-pick-badge { position:absolute; top:14px; left:16px; z-index:60; display:none; align-items:center; gap:6px; padding:0; border-radius:0; background:transparent; border:none; box-shadow:none; backdrop-filter:none; -webkit-backdrop-filter:none; opacity:.82; text-shadow:0 1px 4px rgba(0,0,0,.85),0 0 10px rgba(0,0,0,.55); color:#fff; font-family:'Outfit',sans-serif; font-size:12px; font-weight:800; letter-spacing:1.4px; pointer-events:none; }
-    .ai-pick-badge.visible { display:flex; }
-    .ai-pick-badge svg { width:17px; height:17px; flex:0 0 auto; opacity:.9; }
     .nmhh-ring {
         width: var(--rating-size-val, 3.8cqw); height: var(--rating-size-val, 3.8cqw); min-width: 28px; min-height: 28px;
         border-radius: 50%; display: flex; align-items: center; justify-content: center;
@@ -663,7 +660,6 @@
             </div>
 
             <!-- 🟡 KORHATÁRKARIKA -->
-            <div class="ai-pick-badge" id="ai-pick-badge"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 13c1-5 5-8 10-9-1 5-4 8-9 9" fill="#22c55e"/><path d="M24 14c0-4 2-7 5-9" fill="none" stroke="#16a34a" stroke-width="3" stroke-linecap="round"/><rect x="7" y="14" width="34" height="27" rx="13" fill="#e11d48"/><rect x="12" y="19" width="24" height="17" rx="8" fill="#111827"/><circle cx="19" cy="27" r="3" fill="#38bdf8"/><circle cx="29" cy="27" r="3" fill="#38bdf8"/><path d="M20 33c2.5 1.8 5.5 1.8 8 0" fill="none" stroke="#fda4af" stroke-width="2" stroke-linecap="round"/><rect x="3" y="24" width="4" height="9" rx="2" fill="#9f1239"/><rect x="41" y="24" width="4" height="9" rx="2" fill="#9f1239"/></svg><span id="ai-pick-badge-label">AI VÁLASZT</span></div>
             <div class="tv-age-rating-container" id="tv-age-rating-container">
                 <div class="nmhh-ring ring-yellow" id="nmhh-ring-box"><span class="nmhh-number" id="nmhh-number-text">12</span></div>
             </div>
@@ -803,10 +799,38 @@
     const bncHeadlineLbl = document.getElementById('bnc-headline-lbl');
 
     const underNowPlaying = document.getElementById('under-now-playing');
-    const aiPickBadge = document.getElementById('ai-pick-badge');
+    /* Uj musormenet blokkjai (kozos overlay vizjel/ajanlo ugyanezt hasznalja) */
+    const PROGRAM_BLOCKS = [
+        { start: 0,     end: 21600, key: 'ejszaka', name: 'Cherry1 Éjszaka', icon: '🌙', color: '#38bdf8' },
+        { start: 21600, end: 28800, key: 'reggel',  name: 'Cherry1 Reggel',  icon: '🌅', color: '#fbbf24' },
+        { start: 28800, end: 32400, key: '80as',    name: '80-asok 8-kor',   icon: '📼', color: '#f472b6' },
+        { start: 32400, end: 36000, key: '90es',    name: '90-esek 9-kor',   icon: '💿', color: '#a78bfa' },
+        { start: 36000, end: 43200, key: 'mix',     name: 'Cherry1 Mix',     icon: '🍒', color: '#ff2e63' },
+        { start: 43200, end: 64800, key: 'delutan', name: 'Cherry1 Délután', icon: '☀️', color: '#fb923c' },
+        { start: 64800, end: 72000, key: 'hungary', name: 'Cherry1 Hungary', icon: '🇭🇺', color: '#22c55e' },
+        { start: 72000, end: 75600, key: '80as',    name: '80-asok 8-kor',   icon: '📼', color: '#f472b6' },
+        { start: 75600, end: 79200, key: '90es',    name: '90-esek 9-kor',   icon: '💿', color: '#a78bfa' },
+        { start: 79200, end: 86400, key: 'rock',    name: 'RockCseresznye',  icon: '🎸', color: '#ef4444' }
+    ];
+    function programBlockForSec(sec) {
+        const s = ((Number(sec) || 0) % 86400 + 86400) % 86400;
+        return PROGRAM_BLOCKS.find(b => s >= b.start && s < b.end) || PROGRAM_BLOCKS[0];
+    }
     function aiBlockLabel(clip) {
-        if (!clip || !clip.aiPick) return 'MOST SZÓL';
-        return clip.aiBlock === 'Cherry AI Daily' ? '☀️ CHERRY AI DAILY' : clip.aiBlock === 'Cherry AI Evening' ? '✨ CHERRY AI ESTE' : '🌙 CHERRY AI NIGHT';
+        if (!clip) return 'MOST SZÓL';
+        const legacy = { 'Cherry AI Night': 'Cherry1 Éjszaka', 'Cherry AI Daily': 'Cherry1 Reggel', 'Cherry AI Evening': '90-esek 9-kor' };
+        let name = clip.block || (clip.aiBlock ? (legacy[clip.aiBlock] || clip.aiBlock) : null);
+        let blk = PROGRAM_BLOCKS.find(b => b.name === name);
+        if (!blk && Number.isFinite(Number(clip.startSec))) blk = programBlockForSec(Number(clip.startSec));
+        if (blk) name = blk.name;
+        if (!name) return 'MOST SZÓL';
+        return `${blk ? blk.icon + ' ' : ''}${name.toUpperCase()}${clip.aiPick ? ' · AI ÁLTAL SZERKESZTETT' : ''}`;
+    }
+    function cardMetaForClip(clip) {
+        if (!clip) return null;
+        const blk = PROGRAM_BLOCKS.find(b => b.name === (clip.block || '')) ||
+            programBlockForSec(Number(clip.startSec) || 0);
+        return { year: clip.year || null, color: blk ? blk.color : null };
     }
     const underNextPlaying = document.getElementById('under-next-playing');
     const unmuteBanner = document.getElementById('unmute-banner');
@@ -1124,12 +1148,15 @@
     }
 
     /* 🍒 LOWER-THIRD DALINFÓ (IDŐ KIÍRÁS NÉLKÜL) */
-    function setCherryTrackCard(badgeText, rawTitle, isFlip = false) {
+    function setCherryTrackCard(badgeText, rawTitle, isFlip = false, meta = null) {
         const parsed = parseArtistAndTitle(rawTitle);
         if (c1CardTag) {
             c1CardTag.textContent = badgeText;
-            c1CardTag.style.background = badgeText.startsWith("MOST") ? "var(--cherry-red)" : (badgeText.startsWith("KÖVETKEZIK") ? "#f59e0b" : "#a855f7");
+            c1CardTag.style.background = (meta && meta.color && !badgeText.startsWith("KÖVETKEZIK") && !badgeText.startsWith("KÉSŐBB"))
+                ? meta.color
+                : (badgeText.startsWith("MOST") ? "var(--cherry-red)" : (badgeText.startsWith("KÖVETKEZIK") ? "#f59e0b" : "#a855f7"));
         }
+        if (window.CHERRY1_PROGRAM) window.CHERRY1_PROGRAM.setCardYear(meta ? meta.year : null);
         const artist = parsed.artist.toUpperCase();
         const title = parsed.title;
 
@@ -1161,11 +1188,6 @@
     }
 
     function updateUnderPlayerMetadata(currentClip, nextClip) {
-        if (aiPickBadge) {
-            aiPickBadge.classList.toggle('visible', !!(currentClip && currentClip.aiPick));
-            const lbl = document.getElementById('ai-pick-badge-label');
-            if (lbl && currentClip && currentClip.aiPick) lbl.textContent = aiBlockLabel(currentClip);
-        }
         if (underNowPlaying) {
             if (currentClip) {
                 const p = parseArtistAndTitle(currentClip.title);
@@ -1292,7 +1314,7 @@
 
             if (curTime >= 5 && curTime < 13 && !introTriggeredForTrack) {
                 introTriggeredForTrack = true;
-                setCherryTrackCard(aiBlockLabel(curClip), curClip.title, false);
+                setCherryTrackCard(aiBlockLabel(curClip), curClip.title, false, cardMetaForClip(curClip));
                 showCherryTrackCard();
                 setTimeout(() => {
                     if (introTriggeredForTrack && outroStep === 0) hideCherryTrackCard();
@@ -1346,18 +1368,18 @@
         const nextClip = schedule[(currentClipIndex + 1) % schedule.length];
         const laterClip = schedule[(currentClipIndex + 2) % schedule.length];
 
-        setCherryTrackCard(aiBlockLabel(curClip), curClip.title, false);
+        setCherryTrackCard(aiBlockLabel(curClip), curClip.title, false, cardMetaForClip(curClip));
         showCherryTrackCard();
 
         outroStepTimer = setTimeout(() => {
             if (sId !== playbackSessionId) return;
             outroStep = 2;
-            if (nextClip) setCherryTrackCard("KÖVETKEZIK", nextClip.title, true);
+            if (nextClip) setCherryTrackCard("KÖVETKEZIK", nextClip.title, true, cardMetaForClip(nextClip));
 
             outroStepTimer = setTimeout(() => {
                 if (sId !== playbackSessionId) return;
                 outroStep = 3;
-                if (laterClip) setCherryTrackCard("KÉSŐBB", laterClip.title, true);
+                if (laterClip) setCherryTrackCard("KÉSŐBB", laterClip.title, true, cardMetaForClip(laterClip));
 
                 outroStepTimer = setTimeout(() => {
                     if (sId !== playbackSessionId) return;
@@ -1886,7 +1908,7 @@
             introTriggeredForTrack = true;
             const clip = (weekSchedules[getSelectedDateKey(0)] || [])[currentClipIndex];
             if (clip) {
-                setCherryTrackCard(aiBlockLabel(clip), clip.title, true);
+                setCherryTrackCard(aiBlockLabel(clip), clip.title, true, cardMetaForClip(clip));
                 showCherryTrackCard();
             }
             setTimeout(hideCherryTrackCard, 7000);
@@ -1894,18 +1916,34 @@
     }
 
     /* 📰 ALSÓ HÍRSÁV */
+    let crawlerStories = [];
+    let crawlerStoryIndex = 0;
     function startBottomNewsCrawler() {
         if (isHourlyNewsRunning || isTrackCardOpen || isCrawlerActive || rawNewsStories.length === 0) return;
+        crawlerStories = window.CHERRY1_PROGRAM
+            ? window.CHERRY1_PROGRAM.buildInfoStories(rawNewsStories)
+            : rawNewsStories.slice(0, 1);
+        if (!crawlerStories.length) return;
         isCrawlerActive = true;
-        const it = rawNewsStories[0];
+        crawlerStoryIndex = 0;
+        showCrawlerStory();
+    }
+    function showCrawlerStory() {
+        if (!isCrawlerActive || crawlerStoryIndex >= crawlerStories.length) {
+            endBottomNewsCrawler();
+            return;
+        }
+        const it = crawlerStories[crawlerStoryIndex];
         if (bncSourceLbl) bncSourceLbl.textContent = (it.source || "INDEX").toUpperCase();
         if (bncHeadlineLbl) bncHeadlineLbl.textContent = it.title;
-
         if (tvBottomNewsCrawler) {
             tvBottomNewsCrawler.classList.remove('comb-out');
             tvBottomNewsCrawler.classList.add('comb-in');
         }
-        crawlerTimer = setTimeout(endBottomNewsCrawler, 14000);
+        crawlerTimer = setTimeout(() => {
+            crawlerStoryIndex++;
+            showCrawlerStory();
+        }, 11000);
     }
 
     function endBottomNewsCrawler() {
@@ -2532,7 +2570,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261214m"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261215c"></script>
 
 
 <style>
