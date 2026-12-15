@@ -1545,7 +1545,7 @@
         playbackScheduleDateKey = todayKey;
         const nextUpcomingClip = schedule[(currentClipIndex + 1) % schedule.length];
         updateUnderPlayerMetadata(newClip, nextUpcomingClip);
-        currentAgeRating = newClip.rating || '12';
+        currentAgeRating = newClip.rating || '12'; document.body.classList.toggle('c1-film-mode', Boolean(newClip.isFilm));
         evaluateAgeRatingVisibility();
         if (wmMainLogoBox) wmMainLogoBox.classList.toggle('is-live', Boolean(newClip.isLiveStream));
 
@@ -1669,6 +1669,8 @@
     function isNewsEnabledForHour(h) {
         // Hirek orankent 06:00-23:00 kozott, csak ha a studioban a
         // hirblokk-kapcsolo BE allasban van (felho-szinkron).
+        // Filmidosavban a film nem szakad meg hirekkel.
+        if (window.C1_FILM && window.C1_FILM.isFilmTime(getSelectedDateKey(0), h)) return false;
         return enableDaytimeNews && h >= 6 && h <= 23;
     }
 
@@ -2293,7 +2295,7 @@
         const nextClip = sched[(fIdx + 1) % sched.length];
         updateUnderPlayerMetadata(clip, nextClip);
 
-        currentAgeRating = clip.rating || '12';
+        currentAgeRating = clip.rating || '12'; document.body.classList.toggle('c1-film-mode', Boolean(clip.isFilm));
         evaluateAgeRatingVisibility();
 
         const activeDeck = getActiveDeck();
@@ -2315,7 +2317,7 @@
             return;
         }
         if (nmhhNumberText) nmhhNumberText.textContent = currentAgeRating;
-        if (nmhhRingBox) nmhhRingBox.className = (currentAgeRating === '18') ? 'nmhh-ring ring-red' : 'nmhh-ring ring-yellow';
+        if (nmhhRingBox) nmhhRingBox.className = 'nmhh-ring ' + (currentAgeRating === 'KN' ? 'ring-green' : (currentAgeRating === '16' || currentAgeRating === '18') ? 'ring-red' : currentAgeRating === '12' ? 'ring-orange' : 'ring-yellow');
 
         if (isRating24hMode) {
             ageRatingContainer.classList.add('rating-visible');
@@ -2438,6 +2440,13 @@
             const todayKey = getSelectedDateKey(0);
             const previousTodayJson = JSON.stringify(weekSchedules[todayKey] || []);
             try { localStorage.setItem(VIEWER_SCHEDULE_CACHE_KEY, JSON.stringify(fetched)); } catch(_) {}
+            if (window.C1_FILM) {
+                await window.C1_FILM.ready;
+                for (const k of Object.keys(fetched)) {
+                    if (Array.isArray(fetched[k]) && fetched[k].length > 0)
+                        fetched[k] = window.C1_FILM.transformSchedule(k, fetched[k]);
+                }
+            }
             // Helyi akadas-potlas ujraalkalmazasa, amig a studio felhobe
             // mentett potlasa meg nem erkezik; ha mar benne van, az a kanonikus.
             if (window.CHERRY1_STALL_GUARD && c1StallLocalFills.length) {
@@ -2688,7 +2697,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261215g"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261215h"></script>
 
 
 <style>
