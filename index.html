@@ -1245,7 +1245,10 @@
             deck._c1PendingOffsetAt = nowMs;
             if (deck._c1PendingStartHandler) return;
             if (deck.readyState >= 2 && !deck.seeking) {
-                if (!isLive && offsetSec > 0.75 && Math.abs((deck.currentTime || 0) - offsetSec) > 2.5) {
+                const c1Tol2 = /archive\.org\//i.test(streamUrl) ? 12 : 2.5;
+                if (!isLive && offsetSec > 0.75 && Math.abs((deck.currentTime || 0) - offsetSec) > c1Tol2 &&
+                    Date.now() - (deck.__c1DriftSeekAt || 0) > 45000) {
+                    deck.__c1DriftSeekAt = Date.now();
                     try { deck.currentTime = offsetSec; } catch (e) {}
                 }
                 if (deck.paused && !deck.ended) tryPlay();
@@ -1395,7 +1398,9 @@
 
             // Előkészítés legfeljebb 20 mp-cel a valódi vég előtt; a következő videót nem indítjuk el idő előtt.
             const slotRemainingSec = Number(curClip.endSec || 0) - (getBudapestNow().getHours()*3600 + getBudapestNow().getMinutes()*60 + getBudapestNow().getSeconds());
-            if (Math.min(remaining, slotRemainingSec + 12) <= 25 && remaining > 0.8 && !incomingDeckPreloaded && !isVideoTransitioning) {
+            const c1BufAhead = window.CHERRY1_STALL_GUARD ? window.CHERRY1_STALL_GUARD.bufferedAhead(deck) : 99;
+            if (Math.min(remaining, slotRemainingSec + 12) <= 45 && remaining > 0.8 && !incomingDeckPreloaded && !isVideoTransitioning &&
+                (c1BufAhead >= 12 || remaining <= 10)) {
                 const nextClip = schedule[(currentClipIndex + 1) % schedule.length];
                 if (nextClip && !nextClip.isNews && !nextClip.isSpecialLink && !nextClip.isLiveStream) {
                     const incDeck = getInactiveDeck();
@@ -1644,6 +1649,16 @@
             activeDeckName = incomingDeckName;
             performViewerAudioCrossfade(currentDeck, incomingDeck, 600);
 
+            setTimeout(() => {
+                try {
+                    const G = window.CHERRY1_STALL_GUARD;
+                    if (G && G.isArchiveUrl(nextSrc) && !incomingDeck.muted && incomingDeck.volume > 0 &&
+                        !incomingDeck.paused && G.audioDecoded(incomingDeck) === false) {
+                        incomingDeck.dataset.c1NoAudio = '1';
+                        console.warn('[CHERRY1] Nincs dekodolt hang: ' + newClip.title);
+                    } else if (incomingDeck.dataset) delete incomingDeck.dataset.c1NoAudio;
+                } catch(e){}
+            }, 7000);
             setTimeout(() => {
                 currentDeck.classList.remove('active', 'fading-out'); incomingDeck.classList.remove('incoming-top');
                 purgeDeck(currentDeck);
@@ -2281,7 +2296,11 @@
                 deckNow._c1PendingOffsetAt = Date.now();
                 if (deckNow.readyState >= 2 && !deckNow.seeking) {
                     const drift = Math.abs((deckNow.currentTime || 0) - offsetNow);
-                    if (drift > 2.5 && !c1StallHolding()) { try { deckNow.currentTime = offsetNow; } catch(e){} }
+                    const c1Tol = /archive\.org\//i.test(String(clip.url || '')) ? 12 : 2.5;
+                    if (drift > c1Tol && !c1StallHolding() && Date.now() - (deckNow.__c1DriftSeekAt || 0) > 45000) {
+                        deckNow.__c1DriftSeekAt = Date.now();
+                        try { deckNow.currentTime = offsetNow; } catch(e){}
+                    }
                     if (deckNow.paused && !deckNow.ended) deckNow.play().catch(() => {});
                 }
                 evaluateAgeRatingVisibility();
@@ -2688,7 +2707,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261215g"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261216a"></script>
 
 
 <style>
