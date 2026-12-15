@@ -1330,7 +1330,7 @@
             readyState: deck.readyState, error: Boolean(deck.error),
             film: Boolean(curClip.isFilm)
         });
-        if (ev && curClip.isFilm) { recoverFilmStall(curClip, deck); return; }
+        if (ev && (curClip.isFilm || curClip.isFilmFiller)) { recoverFilmStall(curClip, deck); return; }
         if (ev) handleStallSkip(todayKey, schedule, curClip, ev);
     }
     let c1FilmRecoverAt = 0;
@@ -2116,22 +2116,11 @@
                 if (timelineStartSec > curSec && timelineStartSec < endWindowSec) timeline.push({ item, timelineStartSec });
             });
         }
-        const upcoming = timeline.sort((a, b) => a.timelineStartSec - b.timelineStartSec).slice(0, 8);
-        if (upcoming.length === 0) return;
+        const c1Epg = window.C1_EPG ? window.C1_EPG.html(schedule, weekSchedules[getSelectedDateKey(1)] || [], curSec, escapeHtml) : null;
+        if (!c1Epg) return;
+        const upcoming = { length: c1Epg.count };
         if (epgCurrentClock) epgCurrentClock.textContent = now.toLocaleTimeString('hu-HU');
-        if (epgItemsContainer) {
-            epgItemsContainer.innerHTML = upcoming.map((entry, idx) => {
-                const p = parseArtistAndTitle(entry.item.title);
-                const sec = ((entry.timelineStartSec % 86400) + 86400) % 86400;
-                const timeLabel = String(Math.floor(sec / 3600)).padStart(2, '0') + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0');
-                return `
-                    <div class="epg-item">
-                        <div class="epg-item-header"><span class="epg-time">${idx === 0 ? '▶ ' : ''}${timeLabel}</span></div>
-                        <div class="epg-artist">${escapeHtml(p.artist)}</div>
-                        <div class="epg-title">${escapeHtml(p.title)}</div>
-                    </div>`;
-            }).join('');
-        }
+        if (epgItemsContainer) epgItemsContainer.innerHTML = c1Epg.html;
         const rows = Math.max(1, Math.ceil(upcoming.length / 4));
         const displayDurationMs = rows * 20000;
         isEpgActive = true;
@@ -2740,7 +2729,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261215k"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261215l"></script>
 
 
 <style>
