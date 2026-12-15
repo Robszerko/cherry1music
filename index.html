@@ -1299,7 +1299,72 @@
         tryStart();
     }
 
+
+    /* Akadasvedelem: >3 megakadasnal automatikus valtas, blokkhoz illo
+       potlo klippel, musorido-csuszas nelkul. A helyi potlast minden
+       felhomenetrend-frissites utan ujraalkalmazzuk, amig a studio
+       felhobe mentett potlasa meg nem erkezik (az a kanonikus). */
+    let c1StallTracker = null;
+    const c1StallSlotFills = {};
+    let c1StallLocalFills = [];
+    function c1StallHolding() { return Boolean(c1StallTracker && c1StallTracker.holding()); }
+    function checkClipStalls() {
+        const G = window.CHERRY1_STALL_GUARD;
+        if (!G || isHourlyNewsRunning || isVideoTransitioning) return;
+        if (document.visibilityState === 'hidden') return;
+        if (document.body.classList.contains('c1-offair')) return;
+        const todayKey = getSelectedDateKey(0);
+        const schedule = weekSchedules[todayKey] || [];
+        const curClip = schedule[currentClipIndex];
+        if (!curClip || curClip.isNews || curClip.isLiveStream || curClip.isSpecialLink) return;
+        const deck = getActiveDeck();
+        if (!deck) return;
+        if (!c1StallTracker) c1StallTracker = G.createTracker();
+        const ev = c1StallTracker.sample({
+            key: todayKey + '|' + currentClipIndex + '|' + curClip.startSec + '|' + (curClip.url || curClip.filename || curClip.title),
+            nowMs: Date.now(), currentTime: deck.currentTime || 0,
+            paused: deck.paused, ended: deck.ended, seeking: deck.seeking,
+            readyState: deck.readyState, error: Boolean(deck.error)
+        });
+        if (ev) handleStallSkip(todayKey, schedule, curClip, ev);
+    }
+    function handleStallSkip(todayKey, schedule, curClip, ev) {
+        const G = window.CHERRY1_STALL_GUARD;
+        if (!G || isVideoTransitioning) return;
+        const now = getBudapestNow();
+        const nowSec = Math.floor(now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds());
+        const origEnd = Number(curClip.endSec || 0);
+        if (nowSec >= origEnd) return;
+        const slotKey = todayKey + '|' + Math.floor(Number(curClip.startSec) || 0);
+        c1StallSlotFills[slotKey] = (c1StallSlotFills[slotKey] || 0) + 1;
+        const plan = G.planFill({ weekSchedules, todayKey, schedule, curIdx: currentClipIndex,
+            nowSec, forceAdvance: c1StallSlotFills[slotKey] > 6 });
+        const record = { todayKey, action: plan.action, nowSec,
+            origStartSec: Number(curClip.startSec || 0), origEndSec: origEnd,
+            origIdentity: G.identityOf(curClip),
+            fillers: JSON.parse(JSON.stringify(plan.fillers || [])) };
+        const targetIdx = G.applyPlan(schedule, currentClipIndex, nowSec, plan);
+        if (targetIdx < 0) return;
+        c1StallLocalFills.push(record);
+        const reason = ev.reason === 'continuous' ? '10 mp folyamatos akadás'
+            : ev.reason === 'error' ? 'forráshiba' : (ev.count + '× megakadt');
+        console.warn('[CHERRY1] Klip kihagyva (' + reason + '): ' + curClip.title +
+            (plan.action === 'fill'
+                ? ' — blokkhoz illő pótló: ' + plan.fillers.map(f => f.title).join(' + ')
+                : ' — azonnal a következő tervezett klip indul.'));
+        executeVideoCrossfade(targetIdx);
+    }
+
     function attachDeckTimeMonitor(deck) {
+        if (!deck.__c1StallWired) {
+            deck.__c1StallWired = true;
+            ['waiting', 'stalled'].forEach(evName => deck.addEventListener(evName, () => {
+                if (deck === getActiveDeck() && c1StallTracker) c1StallTracker.noteWaiting(Date.now());
+            }));
+            deck.addEventListener('error', () => {
+                if (deck === getActiveDeck()) checkClipStalls();
+            });
+        }
         deck.ontimeupdate = () => {
             if (isHourlyNewsRunning || isVideoTransitioning || deck !== getActiveDeck()) return;
             const todayKey = getSelectedDateKey(0);
@@ -1347,7 +1412,7 @@
             // Profi TV-segue: az atmenet a klip TENYLEGES vegen indul, nem
             // a menetrend szerinti vege elott. Hosszabb media eseten
             // megvarjuk a valodi veget, igy a vege sosem vagodik le.
-            if (remaining <= 0.10 && remaining >= -0.5 && !deck.paused && !isVideoTransitioning) {
+            if (((remaining <= 0.10 && remaining >= -0.5) || curClip.isStallFiller) && !deck.paused && !isVideoTransitioning) {
                 const nowHold = getBudapestNow();
                 const curSecHold = nowHold.getHours() * 3600 + nowHold.getMinutes() * 60 + nowHold.getSeconds() + nowHold.getMilliseconds() / 1000;
                 const segueNext = schedule[(currentClipIndex + 1) % schedule.length];
@@ -1524,6 +1589,17 @@
             incomingDeck.removeEventListener('error', failTransition);
             purgeDeck(incomingDeck);
             lastFailedClipIndex = nextIdx;
+            if (newClip.isStallFiller && (Number(newClip.stallRetry) || 0) < 2 && window.CHERRY1_STALL_GUARD) {
+                const repl = window.CHERRY1_STALL_GUARD.replaceFiller({ weekSchedules, todayKey, schedule, idx: nextIdx });
+                if (repl) {
+                    lastFailedClipIndex = -1;
+                    cleanupStinger();
+                    isVideoTransitioning = false;
+                    console.warn('[CHERRY1] Pótló klip nem indult el, másik blokkhoz illő pótló jön: ' + repl.title);
+                    setTimeout(() => { if (!isVideoTransitioning && !isHourlyNewsRunning) executeVideoCrossfade(nextIdx); }, 0);
+                    return;
+                }
+            }
             const failNow = getBudapestNow();
             const failSec = failNow.getHours()*3600 + failNow.getMinutes()*60 + failNow.getSeconds();
             if (failSec >= Number(newClip.startSec || 0)) {
@@ -2103,6 +2179,7 @@
             }
         }
 
+        checkClipStalls();
         // Faliora-kanonikus lejatszas masodpercenkent, olcson: amig a szolo
         // klip idosavjaban vagyunk es nincs csuszas, nincs kereses es nincs
         // ujrarajzolas. Ez gyenge Android TV-n is belefer a kepkockaba.
@@ -2118,12 +2195,12 @@
             // Rugalmas atmenet: ha a klip valodi vege legfeljebb 12 mp-cel
             // nyulik tul az idosavon, hagyjuk befejezodni, nem vagjuk el es
             // nem ugrunk a kovetkezore a faliora miatt.
-            const overrunHold = Boolean(deckNow && !deckNow.ended && !deckNow.paused &&
+            const overrunHold = Boolean(deckNow && !curClip.isStallFiller && !deckNow.ended && !deckNow.paused &&
                 curSec >= Number(curClip.endSec || 0) && curSec < Number(curClip.endSec || 0) + 12);
             const loadingHold = Boolean(deckNow && deckNow._c1SourceState !== 'error' &&
                 (deckNow.readyState < 2 || deckNow.seeking) &&
                 Date.now() - (deckNow._c1LastLoadAt || 0) < 20000);
-            if (!endedEarlyHold && !overrunHold && !loadingHold && (!inSlot || drift > 5)) syncToCurrentWallClockTime();
+            if (!endedEarlyHold && !overrunHold && !loadingHold && !c1StallHolding() && (!inSlot || drift > 5)) syncToCurrentWallClockTime();
         }
         if (!isHourlyNewsRunning && !isVideoTransitioning) {
             const scheduledSpecialIdx = sched.findIndex(item => item && (item.isSpecialLink || item.isLiveStream) &&
@@ -2139,7 +2216,7 @@
                        !(sched[(currentClipIndex + 1) % sched.length] || {}).isNews &&
                        !(sched[(currentClipIndex + 1) % sched.length] || {}).isSpecialLink &&
                        (curSec + getBudapestNow().getMilliseconds() / 1000) >= Number(curClip.endSec || 0) - 0.35 &&
-                       (activeDeck.ended || (Number.isFinite(activeDeck.duration) && activeDeck.duration > 10 &&
+                       (activeDeck.ended || curClip.isStallFiller || (Number.isFinite(activeDeck.duration) && activeDeck.duration > 10 &&
                         activeDeck.duration - (activeDeck.currentTime || 0) <= 0.10 && !activeDeck.paused))) {
                 // Profi TV-segue: atusztatas csak a klip TENYLEGES vegen,
                 // nem a menetrend szerinti vege elott; a vege nem vagodik le.
@@ -2204,7 +2281,7 @@
                 deckNow._c1PendingOffsetAt = Date.now();
                 if (deckNow.readyState >= 2 && !deckNow.seeking) {
                     const drift = Math.abs((deckNow.currentTime || 0) - offsetNow);
-                    if (drift > 2.5) { try { deckNow.currentTime = offsetNow; } catch(e){} }
+                    if (drift > 2.5 && !c1StallHolding()) { try { deckNow.currentTime = offsetNow; } catch(e){} }
                     if (deckNow.paused && !deckNow.ended) deckNow.play().catch(() => {});
                 }
                 evaluateAgeRatingVisibility();
@@ -2360,11 +2437,25 @@
 
             const todayKey = getSelectedDateKey(0);
             const previousTodayJson = JSON.stringify(weekSchedules[todayKey] || []);
+            try { localStorage.setItem(VIEWER_SCHEDULE_CACHE_KEY, JSON.stringify(fetched)); } catch(_) {}
+            // Helyi akadas-potlas ujraalkalmazasa, amig a studio felhobe
+            // mentett potlasa meg nem erkezik; ha mar benne van, az a kanonikus.
+            if (window.CHERRY1_STALL_GUARD && c1StallLocalFills.length) {
+                c1StallLocalFills = c1StallLocalFills.filter(rec => {
+                    if (rec.todayKey !== todayKey) return false;
+                    const cloudToday = fetched[todayKey] || [];
+                    const cloudHasFill = cloudToday.some(it => it && it.isStallFiller &&
+                        Number(it.startSec || 0) >= rec.origStartSec &&
+                        Number(it.startSec || 0) < rec.origEndSec);
+                    if (cloudHasFill) return false;
+                    window.CHERRY1_STALL_GUARD.reapply(cloudToday, rec);
+                    return true;
+                });
+            }
             const nextTodayJson = JSON.stringify(fetched[todayKey] || []);
             // A felhoben rogzített terv kanonikus: atmeneti folytatas-elemmel
             // nem irjuk at, es valtozatlan tervnel nem nyulunk a lejatszashoz.
             weekSchedules = fetched;
-            try { localStorage.setItem(VIEWER_SCHEDULE_CACHE_KEY, JSON.stringify(fetched)); } catch(_) {}
             if (playbackScheduleDateKey !== todayKey) {
                 currentClipIndex = -1;
                 playbackScheduleDateKey = todayKey;
@@ -2597,7 +2688,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261215f"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261215g"></script>
 
 
 <style>
