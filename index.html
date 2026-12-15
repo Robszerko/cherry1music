@@ -1245,7 +1245,10 @@
             deck._c1PendingOffsetAt = nowMs;
             if (deck._c1PendingStartHandler) return;
             if (deck.readyState >= 2 && !deck.seeking) {
-                if (!isLive && offsetSec > 0.75 && Math.abs((deck.currentTime || 0) - offsetSec) > 2.5) {
+                const c1Tol2 = /archive\.org\//i.test(streamUrl) ? 12 : 2.5;
+                if (!isLive && offsetSec > 0.75 && Math.abs((deck.currentTime || 0) - offsetSec) > c1Tol2 &&
+                    Date.now() - (deck.__c1DriftSeekAt || 0) > 45000) {
+                    deck.__c1DriftSeekAt = Date.now();
                     try { deck.currentTime = offsetSec; } catch (e) {}
                 }
                 if (deck.paused && !deck.ended) tryPlay();
@@ -1324,9 +1327,40 @@
             key: todayKey + '|' + currentClipIndex + '|' + curClip.startSec + '|' + (curClip.url || curClip.filename || curClip.title),
             nowMs: Date.now(), currentTime: deck.currentTime || 0,
             paused: deck.paused, ended: deck.ended, seeking: deck.seeking,
-            readyState: deck.readyState, error: Boolean(deck.error)
+            readyState: deck.readyState, error: Boolean(deck.error),
+            film: Boolean(curClip.isFilm)
         });
+        if (ev && curClip.isFilm) { recoverFilmStall(curClip, deck); return; }
         if (ev) handleStallSkip(todayKey, schedule, curClip, ev);
+    }
+    let c1FilmRecoverAt = 0;
+    function recoverFilmStall(curClip, deck) {
+        const nowMs = Date.now();
+        if (nowMs - c1FilmRecoverAt < 180000) return;
+        c1FilmRecoverAt = nowMs;
+        const now = getBudapestNow();
+        const offset = Math.max(0, now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds() - Number(curClip.startSec || 0));
+        console.warn('[CHERRY1] Film pufferel, nem valtunk filmet: ' + curClip.title);
+        try { deck._c1SourceUrl = ''; deck._c1SourceState = ''; } catch(e) {}
+        playMediaSource(deck, curClip.url, offset, false);
+    }
+    function c1CheckFilmAudio(clip, deck) {
+        setTimeout(() => {
+            try {
+                const G = window.CHERRY1_STALL_GUARD;
+                if (!G || !clip || !clip.isFilm || deck !== getActiveDeck()) return;
+                if (deck.muted || deck.volume === 0 || deck.paused) return;
+                if (G.audioDecoded(deck) === false) {
+                    console.warn('[CHERRY1] Nincs dekodolt hang: ' + clip.title);
+                    if (clip.altUrl) {
+                        const now = getBudapestNow();
+                        const offset = Math.max(0, now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds() - Number(clip.startSec || 0));
+                        try { deck._c1SourceUrl = ''; deck._c1SourceState = ''; } catch(e) {}
+                        playMediaSource(deck, clip.altUrl, offset, false);
+                    }
+                }
+            } catch(e) {}
+        }, 7000);
     }
     function handleStallSkip(todayKey, schedule, curClip, ev) {
         const G = window.CHERRY1_STALL_GUARD;
@@ -1395,8 +1429,12 @@
 
             // Előkészítés legfeljebb 20 mp-cel a valódi vég előtt; a következő videót nem indítjuk el idő előtt.
             const slotRemainingSec = Number(curClip.endSec || 0) - (getBudapestNow().getHours()*3600 + getBudapestNow().getMinutes()*60 + getBudapestNow().getSeconds());
-            if (Math.min(remaining, slotRemainingSec + 12) <= 25 && remaining > 0.8 && !incomingDeckPreloaded && !isVideoTransitioning) {
-                const nextClip = schedule[(currentClipIndex + 1) % schedule.length];
+            const c1Next0 = schedule[(currentClipIndex + 1) % schedule.length];
+            const c1PreloadWindow = (c1Next0 && c1Next0.isFilm) ? 90 : 45;
+            const c1BufAhead = window.CHERRY1_STALL_GUARD ? window.CHERRY1_STALL_GUARD.bufferedAhead(deck) : 99;
+            if (Math.min(remaining, slotRemainingSec + 12) <= c1PreloadWindow && remaining > 0.8 && !incomingDeckPreloaded && !isVideoTransitioning &&
+                (c1BufAhead >= 12 || remaining <= 10)) {
+                const nextClip = c1Next0;
                 if (nextClip && !nextClip.isNews && !nextClip.isSpecialLink && !nextClip.isLiveStream) {
                     const incDeck = getInactiveDeck();
                     const nextSrc = nextClip.url || BACKUP_STREAM;
@@ -1643,6 +1681,7 @@
             /* regi deck marad kepen az uj alatt */
             activeDeckName = incomingDeckName;
             performViewerAudioCrossfade(currentDeck, incomingDeck, 600);
+            if (newClip.isFilm) c1CheckFilmAudio(newClip, incomingDeck);
 
             setTimeout(() => {
                 currentDeck.classList.remove('active', 'fading-out'); incomingDeck.classList.remove('incoming-top');
@@ -1661,7 +1700,7 @@
         incomingDeck.addEventListener('playing', performDeckSwap);
         incomingDeck.addEventListener('error', failTransition);
         /* Ne ragadjunk örökre váltási állapotban, ha a forrás nem indítható el. */
-        transitionWatchdog = setTimeout(failTransition, 12000);
+        transitionWatchdog = setTimeout(failTransition, newClip.isFilm ? 25000 : 12000);
         playMediaSource(incomingDeck, nextSrc, joinOffsetSec, Boolean(newClip.isLiveStream), false);
     }
 
@@ -2283,7 +2322,11 @@
                 deckNow._c1PendingOffsetAt = Date.now();
                 if (deckNow.readyState >= 2 && !deckNow.seeking) {
                     const drift = Math.abs((deckNow.currentTime || 0) - offsetNow);
-                    if (drift > 2.5 && !c1StallHolding()) { try { deckNow.currentTime = offsetNow; } catch(e){} }
+                    const c1Tol = (clip.isFilm || /archive\.org\//i.test(String(clip.url || ''))) ? 12 : 2.5;
+                    if (drift > c1Tol && !c1StallHolding() && Date.now() - (deckNow.__c1DriftSeekAt || 0) > 45000) {
+                        deckNow.__c1DriftSeekAt = Date.now();
+                        try { deckNow.currentTime = offsetNow; } catch(e){}
+                    }
                     if (deckNow.paused && !deckNow.ended) deckNow.play().catch(() => {});
                 }
                 evaluateAgeRatingVisibility();
@@ -2697,7 +2740,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261215j"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261215k"></script>
 
 
 <style>
