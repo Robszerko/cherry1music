@@ -1574,9 +1574,9 @@
 
     /* 📰 HÍRADÓ ÉS IDŐJÁRÁS MOTOR (TŰPONTOS ÓRA:00 KEZDÉSSEL ÉS TELJES IDŐJÁRÁSSAL) */
     function isNewsEnabledForHour(h) {
-        // Uj musorterv: hirek oran kent 06:00-23:00 kozott, ejfelkor AI Night.
-        // Regi/eltérő felhőbeállítás nem nyelheti el a hirblokkot.
-        return h >= 6 && h <= 23;
+        // Hirek orankent 06:00-23:00 kozott, csak ha a studioban a
+        // hirblokk-kapcsolo BE allasban van (felho-szinkron).
+        return enableDaytimeNews && h >= 6 && h <= 23;
     }
 
     function startHourlyNewsBulletin(isMidnight = false, startImmediately = false) {
@@ -1899,7 +1899,7 @@
         const curSecAfterNews = nowAfterNews.getHours() * 3600 + nowAfterNews.getMinutes() * 60 + nowAfterNews.getSeconds();
         const wallItem = (weekSchedules[getSelectedDateKey(0)] || [])
             .find(item => item && curSecAfterNews >= Number(item.startSec || 0) && curSecAfterNews < Number(item.endSec || 0));
-        const waitMs = (wallItem && wallItem.isNews)
+        const waitMs = (enableDaytimeNews && wallItem && wallItem.isNews)
             ? Math.min(600000, Math.max(0, (Number(wallItem.endSec) - curSecAfterNews) * 1000))
             : 0;
         if (waitMs > 0) setTimeout(() => { syncToCurrentWallClockTime(); }, waitMs);
@@ -2299,7 +2299,14 @@
                 if (settings.is_rating_24h !== undefined) isRating24hMode = Boolean(settings.is_rating_24h);
                 if (settings.rating_start) ratingStartTime = settings.rating_start;
                 if (settings.rating_end) ratingEndTime = settings.rating_end;
-                if (settings.enable_daytime_news !== undefined) enableDaytimeNews = Boolean(settings.enable_daytime_news);
+                if (settings.enable_daytime_news !== undefined) {
+                    const wasDaytimeNews = enableDaytimeNews;
+                    enableDaytimeNews = Boolean(settings.enable_daytime_news);
+                    // Kikapcsolaskor a futo hirblokk azonnal zarul, zene jon.
+                    if (wasDaytimeNews && !enableDaytimeNews && isHourlyNewsRunning && !isMidnightEdition) {
+                        endHourlyNewsBulletin();
+                    }
+                }
                 if (settings.enable_midnight_news !== undefined) enableMidnightNews = Boolean(settings.enable_midnight_news);
                 if (settings.enable_ai_night !== undefined) window.c1AiNightEnabled = Boolean(settings.enable_ai_night);
                 if (settings.enable_ai_daily !== undefined) window.c1AiDailyEnabled = Boolean(settings.enable_ai_daily);
@@ -2570,7 +2577,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261215c"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261215d"></script>
 
 
 <style>
