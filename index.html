@@ -1245,10 +1245,7 @@
             deck._c1PendingOffsetAt = nowMs;
             if (deck._c1PendingStartHandler) return;
             if (deck.readyState >= 2 && !deck.seeking) {
-                const c1Tol2 = /archive\.org\//i.test(streamUrl) ? 12 : 2.5;
-                if (!isLive && offsetSec > 0.75 && Math.abs((deck.currentTime || 0) - offsetSec) > c1Tol2 &&
-                    Date.now() - (deck.__c1DriftSeekAt || 0) > 45000) {
-                    deck.__c1DriftSeekAt = Date.now();
+                if (!isLive && offsetSec > 0.75 && Math.abs((deck.currentTime || 0) - offsetSec) > 2.5) {
                     try { deck.currentTime = offsetSec; } catch (e) {}
                 }
                 if (deck.paused && !deck.ended) tryPlay();
@@ -1327,40 +1324,9 @@
             key: todayKey + '|' + currentClipIndex + '|' + curClip.startSec + '|' + (curClip.url || curClip.filename || curClip.title),
             nowMs: Date.now(), currentTime: deck.currentTime || 0,
             paused: deck.paused, ended: deck.ended, seeking: deck.seeking,
-            readyState: deck.readyState, error: Boolean(deck.error),
-            film: Boolean(curClip.isFilm)
+            readyState: deck.readyState, error: Boolean(deck.error)
         });
-        if (ev && (curClip.isFilm || curClip.isFilmFiller)) { recoverFilmStall(curClip, deck); return; }
         if (ev) handleStallSkip(todayKey, schedule, curClip, ev);
-    }
-    let c1FilmRecoverAt = 0;
-    function recoverFilmStall(curClip, deck) {
-        const nowMs = Date.now();
-        if (nowMs - c1FilmRecoverAt < 180000) return;
-        c1FilmRecoverAt = nowMs;
-        const now = getBudapestNow();
-        const offset = Math.max(0, now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds() - Number(curClip.startSec || 0));
-        console.warn('[CHERRY1] Film pufferel, nem valtunk filmet: ' + curClip.title);
-        try { deck._c1SourceUrl = ''; deck._c1SourceState = ''; } catch(e) {}
-        playMediaSource(deck, curClip.url, offset, false);
-    }
-    function c1CheckFilmAudio(clip, deck) {
-        setTimeout(() => {
-            try {
-                const G = window.CHERRY1_STALL_GUARD;
-                if (!G || !clip || !clip.isFilm || deck !== getActiveDeck()) return;
-                if (deck.muted || deck.volume === 0 || deck.paused) return;
-                if (G.audioDecoded(deck) === false) {
-                    console.warn('[CHERRY1] Nincs dekodolt hang: ' + clip.title);
-                    if (clip.altUrl) {
-                        const now = getBudapestNow();
-                        const offset = Math.max(0, now.getHours()*3600 + now.getMinutes()*60 + now.getSeconds() - Number(clip.startSec || 0));
-                        try { deck._c1SourceUrl = ''; deck._c1SourceState = ''; } catch(e) {}
-                        playMediaSource(deck, clip.altUrl, offset, false);
-                    }
-                }
-            } catch(e) {}
-        }, 7000);
     }
     function handleStallSkip(todayKey, schedule, curClip, ev) {
         const G = window.CHERRY1_STALL_GUARD;
@@ -1429,12 +1395,8 @@
 
             // Előkészítés legfeljebb 20 mp-cel a valódi vég előtt; a következő videót nem indítjuk el idő előtt.
             const slotRemainingSec = Number(curClip.endSec || 0) - (getBudapestNow().getHours()*3600 + getBudapestNow().getMinutes()*60 + getBudapestNow().getSeconds());
-            const c1Next0 = schedule[(currentClipIndex + 1) % schedule.length];
-            const c1PreloadWindow = (c1Next0 && c1Next0.isFilm) ? 90 : 45;
-            const c1BufAhead = window.CHERRY1_STALL_GUARD ? window.CHERRY1_STALL_GUARD.bufferedAhead(deck) : 99;
-            if (Math.min(remaining, slotRemainingSec + 12) <= c1PreloadWindow && remaining > 0.8 && !incomingDeckPreloaded && !isVideoTransitioning &&
-                (c1BufAhead >= 12 || remaining <= 10)) {
-                const nextClip = c1Next0;
+            if (Math.min(remaining, slotRemainingSec + 12) <= 25 && remaining > 0.8 && !incomingDeckPreloaded && !isVideoTransitioning) {
+                const nextClip = schedule[(currentClipIndex + 1) % schedule.length];
                 if (nextClip && !nextClip.isNews && !nextClip.isSpecialLink && !nextClip.isLiveStream) {
                     const incDeck = getInactiveDeck();
                     const nextSrc = nextClip.url || BACKUP_STREAM;
@@ -1583,7 +1545,7 @@
         playbackScheduleDateKey = todayKey;
         const nextUpcomingClip = schedule[(currentClipIndex + 1) % schedule.length];
         updateUnderPlayerMetadata(newClip, nextUpcomingClip);
-        currentAgeRating = newClip.rating || '12'; document.body.classList.toggle('c1-film-mode', Boolean(newClip.isFilm));
+        currentAgeRating = newClip.rating || '12';
         evaluateAgeRatingVisibility();
         if (wmMainLogoBox) wmMainLogoBox.classList.toggle('is-live', Boolean(newClip.isLiveStream));
 
@@ -1681,7 +1643,6 @@
             /* regi deck marad kepen az uj alatt */
             activeDeckName = incomingDeckName;
             performViewerAudioCrossfade(currentDeck, incomingDeck, 600);
-            if (newClip.isFilm) c1CheckFilmAudio(newClip, incomingDeck);
 
             setTimeout(() => {
                 currentDeck.classList.remove('active', 'fading-out'); incomingDeck.classList.remove('incoming-top');
@@ -1700,7 +1661,7 @@
         incomingDeck.addEventListener('playing', performDeckSwap);
         incomingDeck.addEventListener('error', failTransition);
         /* Ne ragadjunk örökre váltási állapotban, ha a forrás nem indítható el. */
-        transitionWatchdog = setTimeout(failTransition, newClip.isFilm ? 25000 : 12000);
+        transitionWatchdog = setTimeout(failTransition, 12000);
         playMediaSource(incomingDeck, nextSrc, joinOffsetSec, Boolean(newClip.isLiveStream), false);
     }
 
@@ -1708,8 +1669,6 @@
     function isNewsEnabledForHour(h) {
         // Hirek orankent 06:00-23:00 kozott, csak ha a studioban a
         // hirblokk-kapcsolo BE allasban van (felho-szinkron).
-        // Filmidosavban a film nem szakad meg hirekkel.
-        if (window.C1_FILM && window.C1_FILM.isFilmTime(getSelectedDateKey(0), h)) return false;
         return enableDaytimeNews && h >= 6 && h <= 23;
     }
 
@@ -2116,11 +2075,22 @@
                 if (timelineStartSec > curSec && timelineStartSec < endWindowSec) timeline.push({ item, timelineStartSec });
             });
         }
-        const c1Epg = window.C1_EPG ? window.C1_EPG.html(schedule, weekSchedules[getSelectedDateKey(1)] || [], curSec, escapeHtml) : null;
-        if (!c1Epg) return;
-        const upcoming = { length: c1Epg.count };
+        const upcoming = timeline.sort((a, b) => a.timelineStartSec - b.timelineStartSec).slice(0, 8);
+        if (upcoming.length === 0) return;
         if (epgCurrentClock) epgCurrentClock.textContent = now.toLocaleTimeString('hu-HU');
-        if (epgItemsContainer) epgItemsContainer.innerHTML = c1Epg.html;
+        if (epgItemsContainer) {
+            epgItemsContainer.innerHTML = upcoming.map((entry, idx) => {
+                const p = parseArtistAndTitle(entry.item.title);
+                const sec = ((entry.timelineStartSec % 86400) + 86400) % 86400;
+                const timeLabel = String(Math.floor(sec / 3600)).padStart(2, '0') + ':' + String(Math.floor(sec % 3600 / 60)).padStart(2, '0');
+                return `
+                    <div class="epg-item">
+                        <div class="epg-item-header"><span class="epg-time">${idx === 0 ? '▶ ' : ''}${timeLabel}</span></div>
+                        <div class="epg-artist">${escapeHtml(p.artist)}</div>
+                        <div class="epg-title">${escapeHtml(p.title)}</div>
+                    </div>`;
+            }).join('');
+        }
         const rows = Math.max(1, Math.ceil(upcoming.length / 4));
         const displayDurationMs = rows * 20000;
         isEpgActive = true;
@@ -2311,11 +2281,7 @@
                 deckNow._c1PendingOffsetAt = Date.now();
                 if (deckNow.readyState >= 2 && !deckNow.seeking) {
                     const drift = Math.abs((deckNow.currentTime || 0) - offsetNow);
-                    const c1Tol = (clip.isFilm || /archive\.org\//i.test(String(clip.url || ''))) ? 12 : 2.5;
-                    if (drift > c1Tol && !c1StallHolding() && Date.now() - (deckNow.__c1DriftSeekAt || 0) > 45000) {
-                        deckNow.__c1DriftSeekAt = Date.now();
-                        try { deckNow.currentTime = offsetNow; } catch(e){}
-                    }
+                    if (drift > 2.5 && !c1StallHolding()) { try { deckNow.currentTime = offsetNow; } catch(e){} }
                     if (deckNow.paused && !deckNow.ended) deckNow.play().catch(() => {});
                 }
                 evaluateAgeRatingVisibility();
@@ -2327,7 +2293,7 @@
         const nextClip = sched[(fIdx + 1) % sched.length];
         updateUnderPlayerMetadata(clip, nextClip);
 
-        currentAgeRating = clip.rating || '12'; document.body.classList.toggle('c1-film-mode', Boolean(clip.isFilm));
+        currentAgeRating = clip.rating || '12';
         evaluateAgeRatingVisibility();
 
         const activeDeck = getActiveDeck();
@@ -2349,7 +2315,7 @@
             return;
         }
         if (nmhhNumberText) nmhhNumberText.textContent = currentAgeRating;
-        if (nmhhRingBox) nmhhRingBox.className = 'nmhh-ring ' + (currentAgeRating === 'KN' ? 'ring-green' : (currentAgeRating === '16' || currentAgeRating === '18') ? 'ring-red' : currentAgeRating === '12' ? 'ring-orange' : 'ring-yellow');
+        if (nmhhRingBox) nmhhRingBox.className = (currentAgeRating === '18') ? 'nmhh-ring ring-red' : 'nmhh-ring ring-yellow';
 
         if (isRating24hMode) {
             ageRatingContainer.classList.add('rating-visible');
@@ -2472,13 +2438,6 @@
             const todayKey = getSelectedDateKey(0);
             const previousTodayJson = JSON.stringify(weekSchedules[todayKey] || []);
             try { localStorage.setItem(VIEWER_SCHEDULE_CACHE_KEY, JSON.stringify(fetched)); } catch(_) {}
-            if (window.C1_FILM) {
-                await window.C1_FILM.ready;
-                for (const k of Object.keys(fetched)) {
-                    if (Array.isArray(fetched[k]) && fetched[k].length > 0)
-                        fetched[k] = window.C1_FILM.transformSchedule(k, fetched[k]);
-                }
-            }
             // Helyi akadas-potlas ujraalkalmazasa, amig a studio felhobe
             // mentett potlasa meg nem erkezik; ha mar benne van, az a kanonikus.
             if (window.CHERRY1_STALL_GUARD && c1StallLocalFills.length) {
@@ -2729,7 +2688,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261215l"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261215g"></script>
 
 
 <style>
