@@ -125,6 +125,11 @@
         will-change: opacity;
     }
     .tv-video-deck.incoming-top { opacity: 1; z-index: 6; }
+    /* 20261216i: a deckek mogott sosem tiszta fekete van; ha egy klip
+       elso kepkockaja kesik, sotet cseresznye-gradient latszik a logo
+       alatt, nem fekete kepernyo. */
+    .tv-video-deck { background: radial-gradient(120% 120% at 50% 42%, #2a0a18 0%, #12040c 55%, #070208 100%); }
+
     .tv-video-deck.active { opacity: 1; z-index: 4; pointer-events: auto; }
     /* Az új deck kerül legfelülre; a régi alatta, egyetlen rövid áttűnéssel tűnik el. */
     .tv-video-deck.active.fading-out { opacity: 0; z-index: 3; pointer-events: none; }
@@ -1438,6 +1443,25 @@
                 }
             }
 
+            /* 20261216i PREROLL: kovetkezo klip nema bemelegitese a regi
+               kep alatt, mint a studioban; hang/kep nem szivarog. */
+            if (remaining <= 4.0 && remaining > 0.4 && incomingDeckPreloaded && !isVideoTransitioning) {
+                const preDeck = getInactiveDeck();
+                const preNext = schedule[(currentClipIndex + 1) % schedule.length];
+                if (preDeck && preNext && !preNext.isNews && !preNext.isSpecialLink && !preNext.isLiveStream &&
+                    preDeck._c1SourceUrl && preDeck.__c1PrerollSrc !== preDeck._c1SourceUrl && preDeck.paused && preDeck._c1SourceState !== 'error') {
+                    preDeck.__c1PrerollSrc = preDeck._c1SourceUrl;
+                    preDeck.muted = true; preDeck.volume = 0;
+                    const pp = preDeck.play();
+                    if (pp && pp.catch) pp.catch(() => {});
+                    setTimeout(() => {
+                        if (preDeck !== getActiveDeck() && !isVideoTransitioning) {
+                            try { preDeck.pause(); } catch(e){}
+                        }
+                    }, 450);
+                }
+            }
+
             // Profi TV-segue: az atmenet a klip TENYLEGES vegen indul, nem
             // a menetrend szerinti vege elott. Hosszabb media eseten
             // megvarjuk a valodi veget, igy a vege sosem vagodik le.
@@ -1707,7 +1731,12 @@
         incomingDeck.addEventListener('playing', performDeckSwap);
         incomingDeck.addEventListener('error', failTransition);
         /* Ne ragadjunk örökre váltási állapotban, ha a forrás nem indítható el. */
-        transitionWatchdog = setTimeout(failTransition, newClip.isStallFiller ? 7000 : 12000);
+        /* 20261216i: rovidebb watchdog, ne fagyjon 12 mp-ig a regi kep;
+           ha az uj deck mar pufferelt, swap playing esemeny nelkul is. */
+        transitionWatchdog = setTimeout(failTransition, newClip.isStallFiller ? 5000 : 5000);
+        if (incomingDeck.readyState >= 3 && incomingDeck._c1SourceState !== 'error') {
+            setTimeout(() => { if (!transitionFinished && incomingDeck.readyState >= 2) performDeckSwap(); }, 250);
+        }
         playMediaSource(incomingDeck, nextSrc, joinOffsetSec, Boolean(newClip.isLiveStream), false);
     }
 
@@ -2749,7 +2778,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261216h"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261216i"></script>
 
 
 <style>
