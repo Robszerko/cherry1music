@@ -6,11 +6,11 @@
 <meta name="referrer" content="no-referrer-when-downgrade">
 <title>CHERRY1 MUSIC TELEVISION · LIVE STREAM</title>
 <link rel="preconnect" href="https://archive.org">
+<link rel="preconnect" href="https://kepbenoszlop.androjid21.workers.dev" crossorigin>
+<link rel="dns-prefetch" href="https://ia800300.us.archive.org">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&family=JetBrains+Mono:wght@400;700;800&display=swap" rel="stylesheet">
-<!-- 🔴 HLS.JS MOTOR -->
-<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&family=JetBrains+Mono:wght@400;700;800&display=swap" onload="this.onload=null;this.rel=\'stylesheet\'"><noscript><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&family=JetBrains+Mono:wght@400;700;800&display=swap" rel="stylesheet"></noscript>
 <style>
     :root {
         --bg-dark: #040508;
@@ -726,6 +726,28 @@
 
     let hlsInstanceA = null;
     let hlsInstanceB = null;
+    /* HLS motor csak akkor toltodik, ha tenyleg .m3u8 forras jon.
+       Korabban render-blokkolo @latest script volt a headben: lassu CDN
+       eseten az egesz oldal es a faliora-indulas varakozott ra. */
+    let c1HlsPromise = null;
+    function c1EnsureHls() {
+        if (typeof Hls !== 'undefined') return Promise.resolve(window.Hls);
+        if (c1HlsPromise) return c1HlsPromise;
+        c1HlsPromise = new Promise(resolve => {
+            const sc = document.createElement('script');
+            sc.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js';
+            sc.async = true;
+            sc.onload = () => resolve(window.Hls || null);
+            sc.onerror = () => { c1HlsPromise = null; resolve(null); };
+            document.head.appendChild(sc);
+        });
+        return c1HlsPromise;
+    }
+    function c1NativeHls(deck) {
+        try { return Boolean(deck && deck.canPlayType && deck.canPlayType('application/vnd.apple.mpegurl')); }
+        catch(e) { return false; }
+    }
+
 
     let currentAgeRating = "12";
     let isRating24hMode = true;
@@ -1163,24 +1185,27 @@
         }, { once: true });
 
         const isHls = /\.m3u8(?:[?#]|$)/i.test(streamUrl);
-        if (isHls && typeof Hls !== 'undefined' && Hls.isSupported()) {
-            const hls = new Hls({
-                enableWorker: true,
-                lowLatencyMode: Boolean(isLive),
-                capLevelToPlayerSize: true,
-                maxBufferLength: 10,
-                maxMaxBufferLength: 20,
-                backBufferLength: 5
+        if (isHls && !c1NativeHls(deck)) {
+            c1EnsureHls().then(HlsLib => {
+                if (deck._c1PrepareToken !== token || deck._c1SourceUrl !== streamUrl) return;
+                if (!HlsLib || !HlsLib.isSupported()) { deck.src = streamUrl; return; }
+                const hls = new HlsLib({
+                    enableWorker: true,
+                    lowLatencyMode: Boolean(isLive),
+                    capLevelToPlayerSize: true,
+                    maxBufferLength: 10,
+                    maxMaxBufferLength: 20,
+                    backBufferLength: 5
+                });
+                if (deck === deckA) hlsInstanceA = hls; else hlsInstanceB = hls;
+                hls.on(HlsLib.Events.ERROR, (_event, data) => {
+                    if (deck._c1PrepareToken === token && data && data.fatal) {
+                        deck._c1SourceState = 'error';
+                    }
+                });
+                hls.attachMedia(deck);
+                hls.loadSource(streamUrl);
             });
-            if (deck === deckA) hlsInstanceA = hls;
-            else hlsInstanceB = hls;
-            hls.on(Hls.Events.ERROR, (_event, data) => {
-                if (deck._c1PrepareToken === token && data && data.fatal) {
-                    deck._c1SourceState = 'error';
-                }
-            });
-            hls.attachMedia(deck);
-            hls.loadSource(streamUrl);
         } else {
             /* A src beállítása elindítja a böngésző letöltését; ne hívjunk rá még egy load()-ot. */
             deck.src = streamUrl;
@@ -1472,7 +1497,8 @@
             key: todayKey + '|' + currentClipIndex + '|' + curClip.startSec + '|' + (curClip.url || curClip.filename || curClip.title),
             nowMs: Date.now(), currentTime: deck.currentTime || 0,
             paused: deck.paused, ended: deck.ended, seeking: deck.seeking,
-            readyState: deck.readyState, error: Boolean(deck.error), shouldPlay: true
+            readyState: deck.readyState, error: Boolean(deck.error), shouldPlay: true,
+            bufferedAhead: G.bufferedAhead ? G.bufferedAhead(deck) : null
         });
         if (ev) handleStallSkip(todayKey, schedule, curClip, ev);
     }
@@ -2458,6 +2484,7 @@
         }
     }
     setInterval(updateClock, 1000);
+    setInterval(checkClipStalls, 250); /* gyors akadas-eszleles, olcso mintavetel */
 
     /* 🎬 ADÁSSZINKRON */
     function syncToCurrentWallClockTime() {
@@ -2594,11 +2621,19 @@
     }
 
     /* 🌐 FELHŐ SZINKRONIZÁCIÓ */
+    async function c1FetchJsonTimeout(url, timeoutMs) {
+        const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), timeoutMs || 5000) : null;
+        try {
+            const r = await fetch(url, controller ? { cache: 'no-store', signal: controller.signal } : { cache: 'no-store' });
+            return r.ok ? await r.json() : null;
+        } finally { if (timer) clearTimeout(timer); }
+    }
     async function syncCloudSettings(preloaded) {
         try {
             const settings = (preloaded && typeof preloaded === 'object')
                 ? preloaded
-                : await fetch(`${WORKER_URL}/api/radio/settings?_t=${Date.now()}`, { cache: 'no-store' }).then(r => r.json());
+                : await c1FetchJsonTimeout(`${WORKER_URL}/api/radio/settings?_t=${Date.now()}`, 4000);
             if (settings && typeof settings === 'object') {
                 if (settings.logo_corner) {
                     watermarkAnchor.className = (settings.logo_corner === 'top-left') ? 'tv-watermark-anchor pos-top-left' : 'tv-watermark-anchor pos-top-right';
@@ -2650,7 +2685,7 @@
 
     async function loadCloudSchedule() {
         try {
-            const fetched = await fetch(`${WORKER_URL}/api/radio/schedule?_t=${Date.now()}`).then(r => r.json());
+            const fetched = await c1FetchJsonTimeout(`${WORKER_URL}/api/radio/schedule?_t=${Date.now()}`, 6000);
             if (!fetched || typeof fetched !== 'object' || Array.isArray(fetched) ||
                 Object.keys(fetched).length === 0) return;
 
@@ -2830,7 +2865,7 @@
     async function syncServerNtp() {
         try {
             const start = performance.now();
-            const res = await fetch(`${WORKER_URL}/api/radio/settings?_t=${Date.now()}`, { method: 'HEAD' });
+            const res = await fetch(`${WORKER_URL}/api/radio/settings?_t=${Date.now()}`, { method: 'HEAD', signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(3000) : undefined });
             const roundTrip = (performance.now() - start) / 2;
             const dateHeader = res.headers.get('date');
             if (dateHeader) serverTimeOffsetMs = (new Date(dateHeader).getTime() + roundTrip) - Date.now();
@@ -2883,14 +2918,18 @@
         attachDeckTimeMonitor(deckA);
         attachDeckTimeMonitor(deckB);
 
-        await syncServerNtp();
-        // Azonnali kep a helyi menetrendbol; a felho utana korrigal, ha kell.
+        /* Gyors belepes: helyi menetrend azonnal indul, NTP/settings/schedule
+           hatterben korrigal. Korabban await-elt NTP es hatarido nelkuli
+           fetch blokkolta az indulast, ezert kellett tobbszor frissiteni. */
         if (weekSchedules[getSelectedDateKey(0)]?.length) syncToCurrentWallClockTime();
-        await Promise.all([syncCloudSettings(), loadCloudSchedule()]);
-        fetchNewsAndWeather().catch(() => {});
-        syncToCurrentWallClockTime();
         viewerInitialized = true;
-        pingViewer();
+        syncServerNtp().then(() => {
+            if (Math.abs(serverTimeOffsetMs) > 250) syncToCurrentWallClockTime();
+        }).catch(() => {});
+        Promise.all([syncCloudSettings(), loadCloudSchedule()]).then(() => {
+            if (!isVideoTransitioning && currentClipIndex === -1) syncToCurrentWallClockTime();
+        }).catch(() => {});
+        setTimeout(() => { fetchNewsAndWeather().catch(() => {}); pingViewer(); }, 5000);
 
         // Realtime szinkron: az overlay 1 mp-enkent figyeli a beallitasokat es
         // esemenyben adja at; adasmenet-valtozaskor azonnal ujraolvasunk.
@@ -2902,13 +2941,16 @@
             if (document.visibilityState === 'visible') { c1TransitionTick(); syncToCurrentWallClockTime(); syncCloudSettings(); loadCloudSchedule(); }
         });
         setInterval(syncCloudSettings, 30 * 1000);
-        setInterval(loadCloudSchedule, 15 * 1000);
+        /* Schedule ~2,4 MB: 15 mp-enkenti ujratoltes savszelesseget vett el a
+           kliptol es akadasokat okozott. Valtozast a schedule_rev esemeny
+           jelzi azonnal; itt csak 5 perces biztonsagi ujraellenorzes van. */
+        setInterval(loadCloudSchedule, 5 * 60 * 1000);
         setInterval(fetchNewsAndWeather, 5 * 60 * 1000);
         setInterval(pingViewer, 45 * 1000);
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261216k"></script>
+<script defer src="https://robszerko.github.io/studio/overlay.js?v=20261217a"></script>
 
 
 <style>
