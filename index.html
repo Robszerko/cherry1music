@@ -525,6 +525,16 @@
 
 </head>
 <body>
+<div id="c1-boot-status" style="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99999;background:rgba(10,8,18,.88);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:8px 16px;font:700 14px system-ui,sans-serif;pointer-events:none">🍒 CHERRY1 betöltése…</div>
+<script>(function(){var t0=Date.now();window.__c1BootStatus=function(m){var e=document.getElementById('c1-boot-status');if(e)e.textContent=m;};
+window.__c1BootReady=function(){window.__c1BootOk=true;var e=document.getElementById('c1-boot-status');if(e)e.remove();};
+var iv=setInterval(function(){if(window.__c1BootOk){clearInterval(iv);return;}
+var v=document.querySelector('.tv-video-deck.active')||document.querySelector('.tv-video-deck');
+if(v&&(v.currentSrc||v.src)&&!v.paused&&v.readyState>=2){window.__c1BootReady();clearInterval(iv);return;}
+var age=Date.now()-t0;
+if(age>8000)window.__c1BootStatus('🍒 Adásmenet betöltése, újrapróbálkozás…');
+if(age>30000){clearInterval(iv);try{var last=Number(sessionStorage.getItem('c1-boot-reload')||0);
+if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.now()));location.reload();}}catch(e){}}},1000);})();</script>
 
 <div class="tv-viewport-container" id="player-main-container">
     <div class="tv-screen-wrapper" id="tv-screen-container">
@@ -1077,7 +1087,7 @@
         // A regi klip a termeszetes vegeig teljes hangerovel szol; a fade
         // csak a valtas pillanataban indul, a tenyleges hangerorol.
         const outStartVolume = oldHasEnded ? 0 : Math.max(0, outDeck.volume || 0);
-        const steps = document.body.classList.contains('c1-eco') || document.body.classList.contains('eco-lite-mode') ? 9 : 12;
+        const steps = durationMs>1000 ? (document.body.classList.contains('c1-eco')||document.body.classList.contains('eco-lite-mode')?10:25) : (document.body.classList.contains('c1-eco') || document.body.classList.contains('eco-lite-mode') ? 9 : 12);
         const inTarget = deckTargetVolume(inDeck);
         const stepMs = Math.max(20, Math.round(durationMs / steps));
         let step = 0;
@@ -1620,6 +1630,7 @@
             }
 
             c1SchedulePreloadPreroll();
+            if (c1TryEarlyFade(schedule, curClip, remaining, deck)) return;
 
             // Profi TV-segue: az atmenet a klip TENYLEGES vegen indul, nem
             // a menetrend szerinti vege elott. Hosszabb media eseten
@@ -1673,6 +1684,26 @@
                 }, 4800);
             }, 5000);
         }, 5000);
+    }
+
+
+    /* 5 mp-es zeneteve-crossfade: kovetkezo klip elejetol indul az elozo
+       utolso 5 mp-eben, kep+hang equal-power. Atfedes nem halmozodik:
+       a kovetkezo klip tempoja duration/(duration+5), igy media-vege
+       pontosan a menetrend szerinti endSec-re esik, blokkhatar kemeny. */
+    function c1EarlyFadeRate(clip){const d=Number(clip&&clip.duration)||0;return d>20?d/(d+5):1;}
+    function c1TryEarlyFade(schedule,curClip,remaining,deck){
+        if(!curClip||isVideoTransitioning||isHourlyNewsRunning)return false;
+        if(curClip.isNews||curClip.isSpecialLink||curClip.isLiveStream)return false;
+        if(!(remaining<=5.35&&remaining>=3.2))return false;
+        const next=schedule[(currentClipIndex+1)%schedule.length];
+        if(!next||next.isNews||next.isSpecialLink||next.isLiveStream)return false;
+        if(Number(curClip.duration||0)<=20||Number(next.duration||0)<=20)return false;
+        const sameBlock=(!curClip.blockKey&&!next.blockKey)||curClip.blockKey===next.blockKey;
+        if(!sameBlock)return false; /* blokkhataron kemeny valtas, nem elore */
+        if(window.__c1EarlyFadeFailedIdx===currentClipIndex)return false;
+        executeVideoCrossfade(-1,{earlyFade:true,fadeMs:5000,joinOffsetSec:0});
+        return true;
     }
 
     function advanceToNextScheduledClip() {
@@ -1755,7 +1786,7 @@
         const joinNow = getBudapestNow();
         const joinWall = joinNow.getHours()*3600 + joinNow.getMinutes()*60 + joinNow.getSeconds() + joinNow.getMilliseconds()/1000;
         let joinOffsetSec = Number.isFinite(Number(opts.joinOffsetSec)) ? Math.max(0, Number(opts.joinOffsetSec)) : 0;
-        if (!joinOffsetSec && customTargetIndex === -1 && newClip && !newClip.isNews && !newClip.isSpecialLink && !newClip.isLiveStream &&
+        if (!opts.earlyFade && !joinOffsetSec && customTargetIndex === -1 && newClip && !newClip.isNews && !newClip.isSpecialLink && !newClip.isLiveStream &&
             joinWall >= Number(newClip.startSec || 0) + 1.2 && joinWall < Number(newClip.endSec || 0) - 5) {
             joinOffsetSec = joinWall - Number(newClip.startSec || 0);
         }
@@ -1790,6 +1821,7 @@
             if (stingerContent) stingerContent.classList.remove('pop');
         };
         const failTransition = (reason) => {
+            if (opts.earlyFade) window.__c1EarlyFadeFailedIdx = previousClipIndex;
             if (transitionFinished) return;
             transitionFinished = true;
             const state = c1Transition;
@@ -1841,7 +1873,9 @@
             incomingDeck.classList.remove('fading-out');
             incomingDeck.classList.add('active','incoming-top');
             activeDeckName = incomingDeckName;
-            performViewerAudioCrossfade(currentDeck, incomingDeck, 600);
+            incomingDeck.style.setProperty('transition','opacity '+((opts.fadeMs||900)/1000)+'s linear','important');
+            if (opts.earlyFade) { incomingDeck.__c1EarlyFadeRate=c1EarlyFadeRate(newClip); try{incomingDeck.playbackRate=incomingDeck.__c1EarlyFadeRate;}catch(e){} }
+            performViewerAudioCrossfade(currentDeck, incomingDeck, opts.fadeMs||600);
             setTimeout(() => {
                 try {
                     const G = window.CHERRY1_STALL_GUARD;
@@ -1865,6 +1899,7 @@
             } else cleanupStinger();
         };
         const verifyDeckSwap = () => {
+            incomingDeck.style.removeProperty('transition');
             currentDeck.classList.remove('active','fading-out');
             incomingDeck.classList.remove('incoming-top');
             purgeDeck(currentDeck);
@@ -1878,7 +1913,7 @@
         const onIncomingPlaying = () => c1TransitionTick();
         const onIncomingError = () => c1TransitionTick();
         const G = window.CHERRY1_STALL_GUARD;
-        const guard = G && G.createTransitionGuard ? G.createTransitionGuard({}) : null;
+        const guard = G && G.createTransitionGuard ? G.createTransitionGuard(opts.earlyFade?{verifySec:5.8,verifyDeadlineMs:7000}:{}) : null;
         if (!guard) { isVideoTransitioning = false; setTimeout(() => syncToCurrentWallClockTime(), 1000); return; }
         guard.begin(transitionSessionId, Date.now(), incomingDeck.currentTime || 0);
         c1Transition = { token: transitionSessionId, targetIdx: nextIdx, incoming: incomingDeck,
@@ -2423,7 +2458,8 @@
             && !curClip.isCarryOver) {
             const deckNow = getActiveDeck();
             const inSlot = curSec >= Number(curClip.startSec || 0) && curSec < Number(curClip.endSec || 0);
-            const wallOffset = Math.max(0, curSec - Number(curClip.startSec || 0));
+            const c1BaseRate = deckNow && deckNow.__c1EarlyFadeRate ? deckNow.__c1EarlyFadeRate : 1;
+            const wallOffset = Math.max(0, curSec - Number(curClip.startSec || 0) + (c1BaseRate<1?5:0)) * c1BaseRate;
             const drift = deckNow ? Math.abs((deckNow.currentTime || 0) - wallOffset) : 0;
             const endedEarlyHold = Boolean(deckNow && deckNow.ended && inSlot);
             // Rugalmas atmenet: ha a klip valodi vege legfeljebb 12 mp-cel
@@ -2437,13 +2473,13 @@
             if (deckNow && inSlot && !endedEarlyHold && !overrunHold && !loadingHold &&
                 !deckNow.paused && !deckNow.ended && deckNow.readyState >= 3) {
                 const signedDrift = (deckNow.currentTime || 0) - wallOffset;
-                const wantRate = Math.abs(signedDrift) <= 0.35 ? 1
-                    : Math.min(1.02, Math.max(0.98, 1 - signedDrift * 0.01));
+                const wantRate = c1BaseRate * (Math.abs(signedDrift) <= 0.35 ? 1
+                    : Math.min(1.02, Math.max(0.98, 1 - signedDrift * 0.01)));
                 if (Math.abs((deckNow.playbackRate || 1) - wantRate) > 0.004) {
                     try { deckNow.playbackRate = wantRate; } catch(e) {}
                 }
-            } else if (deckNow && deckNow.playbackRate !== 1) {
-                try { deckNow.playbackRate = 1; } catch(e) {}
+            } else if (deckNow && Math.abs((deckNow.playbackRate||1)-c1BaseRate)>0.004) {
+                try { deckNow.playbackRate = c1BaseRate; } catch(e) {}
             }
             if (!endedEarlyHold && !overrunHold && !loadingHold && !c1StallHolding() && (!inSlot || drift > 5)) syncToCurrentWallClockTime();
         }
@@ -2683,11 +2719,30 @@
         return Boolean(aSrc && bSrc && aSrc === bSrc && String(a.title || '') === String(b.title || ''));
     }
 
+    function c1TrimSchedule(obj) {
+        const keep = {};
+        [-1,0,1].forEach(off => { const k = getSelectedDateKey(off); if (obj && Array.isArray(obj[k])) keep[k] = obj[k]; });
+        return keep;
+    }
+    let c1ScheduleInFlight = false, c1ScheduleRetryTimer = null, c1ScheduleAttempt = 0;
+    function c1ScheduleRetry() {
+        if (c1ScheduleRetryTimer) return;
+        const delays = [1500,3000,6000,10000,15000];
+        const d = delays[Math.min(c1ScheduleAttempt, delays.length-1)];
+        c1ScheduleAttempt++;
+        if (window.__c1BootStatus) window.__c1BootStatus('🍒 Adásmenet betöltése, újrapróbálkozás…');
+        c1ScheduleRetryTimer = setTimeout(() => { c1ScheduleRetryTimer = null; loadCloudSchedule(); }, d);
+    }
     async function loadCloudSchedule() {
+        if (c1ScheduleInFlight) return false;
+        c1ScheduleInFlight = true;
         try {
-            const fetched = await c1FetchJsonTimeout(`${WORKER_URL}/api/radio/schedule?_t=${Date.now()}`, 6000);
+            let fetched = await c1FetchJsonTimeout(`${WORKER_URL}/api/radio/schedule?_t=${Date.now()}`, 15000);
             if (!fetched || typeof fetched !== 'object' || Array.isArray(fetched) ||
-                Object.keys(fetched).length === 0) return;
+                !Array.isArray(fetched[getSelectedDateKey(0)]) || fetched[getSelectedDateKey(0)].length === 0) {
+                c1ScheduleRetry(); return false;
+            }
+            fetched = c1TrimSchedule(fetched); c1ScheduleAttempt = 0;
 
             const todayKey = getSelectedDateKey(0);
             const previousTodayJson = JSON.stringify(weekSchedules[todayKey] || []);
@@ -2721,7 +2776,10 @@
             } else if (viewerInitialized && !isHourlyNewsRunning && currentClipIndex === -1) {
                 syncToCurrentWallClockTime();
             }
-        } catch(e) {}
+            if (window.__c1BootReady) window.__c1BootReady();
+            return true;
+        } catch(e) { c1ScheduleRetry(); return false; }
+        finally { c1ScheduleInFlight = false; }
     }
 
     function loadViewerWeatherCache() {
@@ -2913,7 +2971,7 @@
         snapPlayerToEvenPixels();
         enableLowPowerViewerMode();
         loadViewerWeatherCache();
-        try { const cachedSched = JSON.parse(localStorage.getItem(VIEWER_SCHEDULE_CACHE_KEY) || 'null'); if (cachedSched && typeof cachedSched === 'object') weekSchedules = cachedSched; } catch(_) {}
+        try { const cachedSched = JSON.parse(localStorage.getItem(VIEWER_SCHEDULE_CACHE_KEY) || 'null'); if (cachedSched && Array.isArray(cachedSched[getSelectedDateKey(0)]) && cachedSched[getSelectedDateKey(0)].length) weekSchedules = c1TrimSchedule(cachedSched); else localStorage.removeItem(VIEWER_SCHEDULE_CACHE_KEY); } catch(_) { try{localStorage.removeItem(VIEWER_SCHEDULE_CACHE_KEY);}catch(__){} }
         buildClockTicks();
         attachDeckTimeMonitor(deckA);
         attachDeckTimeMonitor(deckB);
@@ -2921,7 +2979,7 @@
         /* Gyors belepes: helyi menetrend azonnal indul, NTP/settings/schedule
            hatterben korrigal. Korabban await-elt NTP es hatarido nelkuli
            fetch blokkolta az indulast, ezert kellett tobbszor frissiteni. */
-        if (weekSchedules[getSelectedDateKey(0)]?.length) syncToCurrentWallClockTime();
+        if (weekSchedules[getSelectedDateKey(0)]?.length) { syncToCurrentWallClockTime(); if(window.__c1BootReady)window.__c1BootReady(); }
         viewerInitialized = true;
         syncServerNtp().then(() => {
             if (Math.abs(serverTimeOffsetMs) > 250) syncToCurrentWallClockTime();
@@ -2929,7 +2987,7 @@
         Promise.all([syncCloudSettings(), loadCloudSchedule()]).then(() => {
             if (!isVideoTransitioning && currentClipIndex === -1) syncToCurrentWallClockTime();
         }).catch(() => {});
-        setTimeout(() => { fetchNewsAndWeather().catch(() => {}); pingViewer(); }, 5000);
+        setTimeout(() => { fetchNewsAndWeather().catch(() => {}); pingViewer(); }, 15000);
 
         // Realtime szinkron: az overlay 1 mp-enkent figyeli a beallitasokat es
         // esemenyben adja at; adasmenet-valtozaskor azonnal ujraolvasunk.
@@ -2950,7 +3008,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script defer src="https://robszerko.github.io/studio/overlay.js?v=20261217a"></script>
+<script defer src="https://robszerko.github.io/studio/overlay.js?v=20261217b"></script>
 
 
 <style>
