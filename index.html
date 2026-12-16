@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="referrer" content="no-referrer-when-downgrade">
 <title>CHERRY1 MUSIC TELEVISION · LIVE STREAM</title>
+<link rel="preconnect" href="https://archive.org">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&family=JetBrains+Mono:wght@400;700;800&display=swap" rel="stylesheet">
@@ -1247,7 +1248,7 @@
             if (deck.readyState >= 2 && !deck.seeking) {
                 const c1Tol2 = /archive\.org\//i.test(streamUrl) ? 12 : 2.5;
                 if (!isLive && offsetSec > 0.75 && Math.abs((deck.currentTime || 0) - offsetSec) > c1Tol2 &&
-                    Date.now() - (deck.__c1DriftSeekAt || 0) > 45000) {
+                    Date.now() - (deck.__c1DriftSeekAt || 0) > 60000) {
                     deck.__c1DriftSeekAt = Date.now();
                     try { deck.currentTime = offsetSec; } catch (e) {}
                 }
@@ -1399,8 +1400,11 @@
             // Előkészítés legfeljebb 20 mp-cel a valódi vég előtt; a következő videót nem indítjuk el idő előtt.
             const slotRemainingSec = Number(curClip.endSec || 0) - (getBudapestNow().getHours()*3600 + getBudapestNow().getMinutes()*60 + getBudapestNow().getSeconds());
             const c1BufAhead = window.CHERRY1_STALL_GUARD ? window.CHERRY1_STALL_GUARD.bufferedAhead(deck) : 99;
-            if (Math.min(remaining, slotRemainingSec + 12) <= 45 && remaining > 0.8 && !incomingDeckPreloaded && !isVideoTransitioning &&
-                (c1BufAhead >= 12 || remaining <= 10)) {
+            const c1EcoPreload = document.body.classList.contains('c1-eco') || document.body.classList.contains('eco-lite-mode');
+            const c1PreloadOk = window.CHERRY1_STALL_GUARD && window.CHERRY1_STALL_GUARD.preloadPolicy
+                ? window.CHERRY1_STALL_GUARD.preloadPolicy(remaining, slotRemainingSec, c1BufAhead, c1EcoPreload)
+                : (Math.min(remaining, slotRemainingSec + 12) <= 45 && remaining > 0.8 && (c1BufAhead >= 12 || remaining <= 10));
+            if (c1PreloadOk && !incomingDeckPreloaded && !isVideoTransitioning) {
                 const nextClip = schedule[(currentClipIndex + 1) % schedule.length];
                 if (nextClip && !nextClip.isNews && !nextClip.isSpecialLink && !nextClip.isLiveStream) {
                     const incDeck = getInactiveDeck();
@@ -1655,7 +1659,14 @@
                     if (G && G.isArchiveUrl(nextSrc) && !incomingDeck.muted && incomingDeck.volume > 0 &&
                         !incomingDeck.paused && G.audioDecoded(incomingDeck) === false) {
                         incomingDeck.dataset.c1NoAudio = '1';
-                        console.warn('[CHERRY1] Nincs dekodolt hang: ' + newClip.title);
+                        if (newClip.fallbackUrl && !newClip.__c1FallbackTried) {
+                            newClip.__c1FallbackTried = true;
+                            const c1Pos = incomingDeck.currentTime || 0;
+                            const c1Vol = incomingDeck.volume, c1Muted = incomingDeck.muted;
+                            playMediaSource(incomingDeck, newClip.fallbackUrl, c1Pos, false, false);
+                            incomingDeck.volume = c1Vol; incomingDeck.muted = c1Muted;
+                            console.warn('[CHERRY1] Nincs dekodolt hang, tartalek forras indul: ' + newClip.title);
+                        } else console.warn('[CHERRY1] Nincs dekodolt hang: ' + newClip.title);
                     } else if (incomingDeck.dataset) delete incomingDeck.dataset.c1NoAudio;
                 } catch(e){}
             }, 7000);
@@ -2297,7 +2308,7 @@
                 if (deckNow.readyState >= 2 && !deckNow.seeking) {
                     const drift = Math.abs((deckNow.currentTime || 0) - offsetNow);
                     const c1Tol = /archive\.org\//i.test(String(clip.url || '')) ? 12 : 2.5;
-                    if (drift > c1Tol && !c1StallHolding() && Date.now() - (deckNow.__c1DriftSeekAt || 0) > 45000) {
+                    if (drift > c1Tol && !c1StallHolding() && Date.now() - (deckNow.__c1DriftSeekAt || 0) > 60000) {
                         deckNow.__c1DriftSeekAt = Date.now();
                         try { deckNow.currentTime = offsetNow; } catch(e){}
                     }
@@ -2707,7 +2718,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261216b"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261216c"></script>
 
 
 <style>
