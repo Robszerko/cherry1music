@@ -125,7 +125,7 @@
         will-change: opacity;
     }
     .tv-video-deck.incoming-top { opacity: 1; z-index: 6 !important; }
-    /* 20261216j: a deckek mogott sosem tiszta fekete van; ha egy klip
+    /* 20261216k: a deckek mogott sosem tiszta fekete van; ha egy klip
        elso kepkockaja kesik, sotet cseresznye-gradient latszik a logo
        alatt, nem fekete kepernyo. */
     .tv-video-deck { background: transparent; }
@@ -824,7 +824,8 @@
         { start: 64800, end: 72000, key: 'hungary', name: 'Cherry1 Hungary', icon: '🇭🇺', color: '#22c55e' },
         { start: 72000, end: 75600, key: '80as',    name: '80-asok 8-kor',   icon: '📼', color: '#f472b6' },
         { start: 75600, end: 79200, key: '90es',    name: '90-esek 9-kor',   icon: '💿', color: '#a78bfa' },
-        { start: 79200, end: 86400, key: 'rock',    name: 'RockCseresznye',  icon: '🎸', color: '#ef4444' }
+        { start: 79200, end: 82800, key: '2000utan', name: '2000 után',      icon: '🪩', color: '#22d3ee' },
+        { start: 82800, end: 86400, key: 'rock',    name: 'RockCseresznye',  icon: '🎸', color: '#ef4444' }
     ];
     function programBlockForSec(sec) {
         const s = ((Number(sec) || 0) % 86400 + 86400) % 86400;
@@ -1283,7 +1284,7 @@
                 return;
             }
             if (deck.readyState < 2 || deck.seeking) {
-                /* 20261216j: elotoltott, de meg nem kesz deck is kap
+                /* 20261216k: elotoltott, de meg nem kesz deck is kap
                    canplay/seeked folytatast, nem marad play() nelkul. */
                 if (!deck._c1PendingStartHandler) {
                     const pending = () => {
@@ -1365,7 +1366,7 @@
     let c1StallLocalFills = [];
     function c1StallHolding() { return Boolean(c1StallTracker && c1StallTracker.holding()); }
 
-    /* 20261216j onjavito atmenet-adapter: kozos overlay guard, azonos
+    /* 20261216k onjavito atmenet-adapter: kozos overlay guard, azonos
        logika mindket feluleten. Vizuális commit csak bizonyitott
        currentTime-haladas utan; regi kep verifying vegeig megmarad. */
     function c1IsEco() { return document.body.classList.contains('c1-eco') || document.body.classList.contains('eco-lite-mode'); }
@@ -1462,6 +1463,7 @@
         const todayKey = getSelectedDateKey(0);
         const schedule = weekSchedules[todayKey] || [];
         const curClip = schedule[currentClipIndex];
+        window.__c1CurrentClip = curClip || null;
         if (!curClip || curClip.isNews || curClip.isLiveStream || curClip.isSpecialLink) return;
         const deck = getActiveDeck();
         if (!deck) return;
@@ -1488,11 +1490,12 @@
         const record = { todayKey, action: plan.action, nowSec,
             origStartSec: Number(curClip.startSec || 0), origEndSec: origEnd,
             origIdentity: G.identityOf(curClip),
+            blockEnd: plan.blockEnd, tail: JSON.parse(JSON.stringify(plan.tail || [])),
             fillers: JSON.parse(JSON.stringify(plan.fillers || [])) };
         const targetIdx = G.applyPlan(schedule, currentClipIndex, nowSec, plan);
         if (targetIdx < 0) return;
         c1StallLocalFills.push(record);
-        const reason = ev.reason === 'continuous' ? '4 mp folyamatos akadás'
+        const reason = ev.reason === 'continuous' ? '2,5 mp folyamatos akadás'
             : ev.reason === 'error' ? 'forráshiba' : (ev.count + '× megakadt');
         console.warn('[CHERRY1] Klip kihagyva (' + reason + '): ' + curClip.title +
             (plan.action === 'fill'
@@ -1532,7 +1535,7 @@
             prepareDeckSource(incDeck, nextSrc, false, true);
             c1SetPreloadState('loading');
         }
-        if (remaining <= 4.0 && remaining > 0.4 && incDeck._c1SourceUrl === nextSrc &&
+        if (Math.min(remaining, slotRemainingSec) <= 4.0 && Math.min(remaining, slotRemainingSec) > 0.4 && incDeck._c1SourceUrl === nextSrc &&
             incDeck.readyState >= 2 && incDeck.paused && incDeck._c1SourceState !== 'error' &&
             incDeck.__c1PrerollSrc !== nextSrc && nowMs >= (incDeck.__c1PrerollRetryAt || 0) &&
             (!eco || bufAhead >= 3 || remaining <= 1.5)) {
@@ -1863,7 +1866,7 @@
         incomingDeck.addEventListener('playing', onIncomingPlaying);
         incomingDeck.addEventListener('error', onIncomingError);
         c1Transition.interval = setInterval(c1TransitionTick, 200);
-        c1Transition.watchdog = setTimeout(c1TransitionTick, 5100);
+        c1Transition.watchdog = setTimeout(c1TransitionTick, 3000);
         playMediaSource(incomingDeck, nextSrc, joinOffsetSec, Boolean(newClip.isLiveStream), false);
         c1TransitionTick();
     }
@@ -2419,6 +2422,13 @@
             if (!endedEarlyHold && !overrunHold && !loadingHold && !c1StallHolding() && (!inSlot || drift > 5)) syncToCurrentWallClockTime();
         }
         if (!isHourlyNewsRunning && !isVideoTransitioning) {
+            const nextB = sched[(currentClipIndex + 1) % sched.length];
+            const hardBoundary = Boolean(nextB && Number(nextB.startSec || 0) % 3600 === 0 &&
+                nextB.blockKey && curClip && curClip.blockKey && nextB.blockKey !== curClip.blockKey);
+            if (hardBoundary && curClip && !curClip.isNews && !curClip.isLiveStream && !curClip.isSpecialLink &&
+                (curSec + getBudapestNow().getMilliseconds() / 1000) >= Number(curClip.endSec || 0) - 0.05) {
+                advanceToNextScheduledClip();
+            }
             const scheduledSpecialIdx = sched.findIndex(item => item && (item.isSpecialLink || item.isLiveStream) &&
                 curSec >= Number(item.startSec || 0) && curSec < Number(item.endSec || 0));
             const activeDeck = getActiveDeck();
@@ -2898,7 +2908,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261216j"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261216k"></script>
 
 
 <style>
