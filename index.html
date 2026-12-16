@@ -1305,7 +1305,7 @@
     }
 
 
-    /* Akadasvedelem: >3 megakadasnal automatikus valtas, blokkhoz illo
+    /* Akadasvedelem: 2 egymás utáni megakadasnal azonnali valtas, blokkhoz illo
        potlo klippel, musorido-csuszas nelkul. A helyi potlast minden
        felhomenetrend-frissites utan ujraalkalmazzuk, amig a studio
        felhobe mentett potlasa meg nem erkezik (az a kanonikus). */
@@ -1351,7 +1351,7 @@
         const targetIdx = G.applyPlan(schedule, currentClipIndex, nowSec, plan);
         if (targetIdx < 0) return;
         c1StallLocalFills.push(record);
-        const reason = ev.reason === 'continuous' ? '10 mp folyamatos akadás'
+        const reason = ev.reason === 'continuous' ? '4 mp folyamatos akadás'
             : ev.reason === 'error' ? 'forráshiba' : (ev.count + '× megakadt');
         console.warn('[CHERRY1] Klip kihagyva (' + reason + '): ' + curClip.title +
             (plan.action === 'fill'
@@ -1688,7 +1688,7 @@
         incomingDeck.addEventListener('playing', performDeckSwap);
         incomingDeck.addEventListener('error', failTransition);
         /* Ne ragadjunk örökre váltási állapotban, ha a forrás nem indítható el. */
-        transitionWatchdog = setTimeout(failTransition, 12000);
+        transitionWatchdog = setTimeout(failTransition, newClip.isStallFiller ? 7000 : 12000);
         playMediaSource(incomingDeck, nextSrc, joinOffsetSec, Boolean(newClip.isLiveStream), false);
     }
 
@@ -2719,7 +2719,7 @@
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script src="https://robszerko.github.io/studio/overlay.js?v=20261216d"></script>
+<script src="https://robszerko.github.io/studio/overlay.js?v=20261216e"></script>
 
 
 <style>
