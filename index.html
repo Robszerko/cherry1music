@@ -544,7 +544,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             <span>🔊 KATTINTS A HANG BEKAPCSOLÁSÁHOZ!</span>
         </div>
 
-        <div class="c1-hold-layer" aria-hidden="true"><span>CHERRY<b>1</b></span></div>
+        <div class="c1-hold-layer" aria-hidden="true"></div>
         <video id="tv-video-deck-a" class="tv-video-deck active" playsinline preload="auto"></video>
         <video id="tv-news-bg-video" class="tv-news-bg-video" playsinline loop preload="none"></video>
 
@@ -553,7 +553,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             <div class="stinger-wipe-curtain" id="stinger-curtain"></div>
             <div class="stinger-center-content" id="stinger-content">
                 <div class="stinger-box"><svg class="stinger-logo" viewBox="0 0 100 122"><defs><radialGradient id="c1CherryO205" cx="34%" cy="26%" r="92%"><stop offset="0%" stop-color="#fff0f3"/><stop offset="14%" stop-color="#ff8fa5"/><stop offset="38%" stop-color="#f43f5e"/><stop offset="68%" stop-color="#dc123c"/><stop offset="100%" stop-color="#7f0d27"/></radialGradient><linearGradient id="c1LeafO205" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#15803d"/><stop offset="55%" stop-color="#22c55e"/><stop offset="100%" stop-color="#bbf7d0"/></linearGradient><linearGradient id="c1StemO205" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#166534"/><stop offset="100%" stop-color="#65a30d"/></linearGradient></defs><path d="M50 42 C51 30 57 19 70 11" fill="none" stroke="url(#c1StemO205)" stroke-width="5" stroke-linecap="round"/><path d="M50 42 C51 30 57 19 70 11" fill="none" stroke="#bef264" stroke-width="1.5" stroke-linecap="round" opacity=".9"/><path d="M69 12 C76 3 89 1 96 6 C94 16 82 21 69 12 Z" fill="url(#c1LeafO205)" stroke="#14532d" stroke-width="1"/><path d="M71 12 C78 8 86 6 93 6" fill="none" stroke="#ecfccb" stroke-width="1.4" stroke-linecap="round"/><path d="M80 16 C84 13 88 11 92 10" fill="none" stroke="#dcfce7" stroke-width="1.1" stroke-linecap="round" opacity=".8"/><path d="M50 92 C33 92 21 80 21 64 C21 50 31 40 42 41 C46.5 41.4 48.8 43.6 50 46.5 C51.2 43.6 53.5 41.4 58 41 C69 40 79 50 79 64 C79 80 67 92 50 92 Z" fill="url(#c1CherryO205)" stroke="#881337" stroke-width="1.3"/><path d="M28 77 C34 85 42 88.5 51 88.5" fill="none" stroke="#fecdd3" stroke-width="2.2" stroke-linecap="round" opacity=".75"/><path d="M42 53 L42 73 Q42 76 45 74.5 L62 65 Q65 63.5 62 61.5 L45 51.5 Q42 50 42 53 Z" fill="#ffffff" opacity=".94"/><ellipse cx="37" cy="50" rx="6.5" ry="3.6" fill="#fff" opacity=".9" transform="rotate(-30 37 50)"/><circle cx="65" cy="49" r="2.2" fill="#fff" opacity=".8"/><path d="M18 52 A16 16 0 0 0 18 74" fill="none" stroke="#fda4af" stroke-width="2.4" stroke-linecap="round" opacity=".65"/><path d="M12 47 A22 22 0 0 0 12 79" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity=".45"/><path d="M82 52 A16 16 0 0 1 82 74" fill="none" stroke="#fda4af" stroke-width="2.4" stroke-linecap="round" opacity=".65"/><path d="M88 47 A22 22 0 0 1 88 79" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity=".45"/><text x="51" y="114" text-anchor="middle" font-family="'Outfit',sans-serif" font-size="17.5" font-weight="900" letter-spacing="2.1" fill="#ffffff" stroke="rgba(0,0,0,.55)" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round">CHERRY<tspan fill="#ff2e63">1</tspan></text></svg>
-                    <div class="stinger-title">CHERRY<span>1</span> MUSIC</div>
+                    
                     <div class="stinger-sub" id="stinger-sub-text">KÖVETKEZIK</div>
                 </div>
             </div>
@@ -616,11 +616,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         <div class="tv-epg-guide-banner" id="tv-epg-guide-banner">
             <div class="epg-top-bar">
                 <div style="display:flex; align-items:center; gap:0.8cqw;">
-                    <div class="epg-header-tag">
-                        <span class="epg-pulsing-dot"></span>
-                        <span>ÉLŐBEN KÖVETKEZIK</span>
-                    </div>
-                    <span class="epg-main-headline">CHERRY1 MUSIC · KÖVETKEZIK A KÖVETKEZŐ 30 PERCBEN</span>
+                    <span class="epg-main-headline">Következik a következő 30 percben:</span>
                 </div>
                 <span style="font-family:'JetBrains Mono',monospace; font-weight:900; color:#fff;" id="epg-current-clock">--:--:--</span>
             </div>
@@ -807,7 +803,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     let crawlerTimer = null;
 
     const deckA = document.getElementById('tv-video-deck-a');
-    const deckB = deckA; /* 20261217f: egy deck, nincs masodik dekoder */
+    const deckB = deckA; /* 20261217g: egy deck, nincs masodik dekoder */
     const newsBgVideo = document.getElementById('tv-news-bg-video');
     const tvScreenContainer = document.getElementById('tv-screen-container');
     const tvBroadcastStinger = document.getElementById('tv-broadcast-stinger');
@@ -1085,7 +1081,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         const steps = document.body.classList.contains('c1-eco') || document.body.classList.contains('eco-lite-mode') ? 9 : 12;
         const stepMs = Math.max(20, Math.round(durationMs / steps));
         let step = 0;
-        /* 20261217f: egy decknel outDeck===inDeck; a regi fade a vegen
+        /* 20261217g: egy decknel outDeck===inDeck; a regi fade a vegen
            ugyanazt az elemet nemitotta. Csak felfele fade, muted csak
            felhasznaloi nemitas/autoplay-blokk eseten. */
         inDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || inDeck.__c1AutoplayMuted);
@@ -1609,10 +1605,15 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             // Profi TV-segue: az atmenet a klip TENYLEGES vegen indul, nem
             // a menetrend szerinti vege elott. Hosszabb media eseten
             // megvarjuk a valodi veget, igy a vege sosem vagodik le.
-            if (((remaining <= 0.10 && remaining >= -0.5) || curClip.isStallFiller) && !deck.paused && !isVideoTransitioning) {
-                const nowHold = getBudapestNow();
-                const curSecHold = nowHold.getHours() * 3600 + nowHold.getMinutes() * 60 + nowHold.getSeconds() + nowHold.getMilliseconds() / 1000;
-                const segueNext = schedule[(currentClipIndex + 1) % schedule.length];
+            const segueNext = schedule[(currentClipIndex + 1) % schedule.length];
+            const segueLead = c1SegueLeadSec(duration);
+            const segueBoundary = c1IsBoundaryNext(curClip, segueNext);
+            const nowHold = getBudapestNow();
+            const curSecHold = nowHold.getHours() * 3600 + nowHold.getMinutes() * 60 + nowHold.getSeconds() + nowHold.getMilliseconds() / 1000;
+            const segueDue = segueBoundary
+                ? ((remaining <= 0.10 && remaining >= -0.5) && curSecHold >= Number(curClip.endSec || 0) - 0.35)
+                : (remaining <= segueLead + 0.10 && remaining >= -0.5);
+            if ((segueDue || curClip.isStallFiller) && !deck.paused && !isVideoTransitioning) {
                 if (segueNext && !segueNext.isNews && !segueNext.isSpecialLink && !segueNext.isLiveStream) {
                     advanceToNextScheduledClip();
                 }
@@ -1626,7 +1627,10 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             if (curClip && (curClip.isLiveStream || curClip.isNews)) return;
             const nowHold = getBudapestNow();
             const curSecHold = nowHold.getHours() * 3600 + nowHold.getMinutes() * 60 + nowHold.getSeconds() + nowHold.getMilliseconds() / 1000;
-            /* valos veg: azonnal tovabb */
+            /* valos veg: azonnal tovabb; blokkhatarnal a hatarig tartunk */
+            const schedHold = weekSchedules[todayKey] || [];
+            const nextHold = schedHold[(currentClipIndex + 1) % schedHold.length];
+            if (c1IsBoundaryNext(curClip, nextHold) && curSecHold < Number(curClip.endSec || 0) - 0.35) return;
             advanceToNextScheduledClip();
         };
     }
@@ -1637,14 +1641,35 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
        a blokk vege viszont rogzitett marad (utolso klip rovidul/kitolto
        jon). Igy klip blokkon belul sosem vagodik le faliora miatt, es
        nincs csend/fekete sem rovid klip utan. */
+    function c1SegueLeadSec(realDur) {
+        const d = Number(realDur) || 0;
+        if (d >= 60) return 5;
+        if (d >= 30) return 3;
+        if (d >= 20) return 1.5;
+        return 0;
+    }
+    function c1IsBoundaryNext(curClip, nextClip) {
+        if (!nextClip) return true;
+        if (nextClip.isNews || nextClip.isSpecialLink || nextClip.isLiveStream) return true;
+        return Boolean(curClip && curClip.blockKey && nextClip.blockKey && curClip.blockKey !== nextClip.blockKey);
+    }
     function c1ShiftForRealDuration(schedule, idx, exactSec) {
         const clip = schedule[idx];
         if (!clip || clip.isNews || clip.isSpecialLink || clip.isLiveStream) return 0;
         const slot = Number(clip.endSec || 0) - Number(clip.startSec || 0);
-        const diff = Math.round(exactSec - slot);
-        if (!slot || Math.abs(diff) < 2 || clip.__c1RealDur === exactSec) return 0;
+        /* Robi szabalya: faliora a valos klipveget latja masodpercre,
+           ebbol 5 mp levonva adja a segue pontot: a kovetkezo klip a
+           valos veg elott 5 mp-cel, elejetol indul. Menetrend-slot =
+           valos hossz - segue-vezetes; blokkveg rogzitett marad.
+           Túl rovid klipnel kisebb vezetes, hogy ne vagjon bele erosen. */
+        const lead = c1SegueLeadSec(exactSec);
+        const targetSlot = Math.max(10, exactSec - lead);
+        const diff = Math.round(targetSlot - slot);
+        if (!slot || clip.__c1RealDur === exactSec) return 0;
         clip.__c1RealDur = exactSec;
-        clip.duration = exactSec;
+        clip.__c1SegueLead = lead;
+        if (Math.abs(diff) < 1) { clip.duration = slot; return 0; }
+        clip.duration = targetSlot;
         clip.endSec = Number(clip.endSec) + diff;
         let endIdx = schedule.length, blockEnd = null;
         for (let j = idx + 1; j < schedule.length; j++) {
@@ -1662,7 +1687,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             }
         }
         if (typeof formatSecToHMS === 'function') clip.endTimeStr = formatSecToHMS(clip.endSec);
-        if (blockEnd !== null && endIdx - 1 > idx) {
+        if (blockEnd !== null && endIdx - 1 >= idx) {
             let last = schedule[endIdx - 1];
             while (endIdx - 1 > idx && Number(last.endSec) > blockEnd + 0.5) {
                 if (Number(last.startSec) >= blockEnd - 15) {
@@ -2546,7 +2571,9 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
                        !(sched[(currentClipIndex + 1) % sched.length] || {}).isSpecialLink &&
                        (curSec + getBudapestNow().getMilliseconds() / 1000) >= Number(curClip.endSec || 0) - 0.35 &&
                        (activeDeck.ended || curClip.isStallFiller || (Number.isFinite(activeDeck.duration) && activeDeck.duration > 10 &&
-                        activeDeck.duration - (activeDeck.currentTime || 0) <= 0.10 && !activeDeck.paused))) {
+                        activeDeck.duration - (activeDeck.currentTime || 0) <=
+                          (c1IsBoundaryNext(curClip, sched[(currentClipIndex + 1) % sched.length]) ? 0.10 : c1SegueLeadSec(activeDeck.duration) + 0.10) &&
+                        !activeDeck.paused))) {
                 // Profi TV-segue: atusztatas csak a klip TENYLEGES vegen,
                 // nem a menetrend szerinti vege elott; a vege nem vagodik le.
                 advanceToNextScheduledClip();
@@ -2730,6 +2757,12 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
                     if (settings.logo_pos_t) container.style.setProperty('--logo-top-val', `${settings.logo_pos_t}cqw`);
                     if (settings.logo_pos_side) container.style.setProperty('--logo-side-val', `${settings.logo_pos_side}cqw`);
                     if (settings.logo_scale) container.style.setProperty('--logo-scale-val', `${settings.logo_scale / 100}`);
+                    const rp = settings.rating_pos_custom === true ? settings
+                        : { rating_pos_b: "3.9375", rating_pos_r: "10.125", rating_pos_s: "3.9375" };
+                    const clampR = (v, lo, hi, d) => { const n = parseFloat(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+                    container.style.setProperty('--rating-bottom-val', `${clampR(rp.rating_pos_b, .5, 15, 3.9375)}cqw`);
+                    container.style.setProperty('--rating-right-val', `${clampR(rp.rating_pos_r, .5, 15, 10.125)}cqw`);
+                    container.style.setProperty('--rating-size-val', `${clampR(rp.rating_pos_s, 2, 8, 3.9375)}cqw`);
 
 
                 }
@@ -3189,7 +3222,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script>/* 20261217f inline stall/transition guard: klip indulhat overlay nelkul is. */
+<script>/* 20261217g inline stall/transition guard: klip indulhat overlay nelkul is. */
 (function(){
 function c1StallHash(str){
   var h=2166136261;str=String(str||"");
@@ -3664,7 +3697,7 @@ function c1AudioDecoded(deck){
   return null;
 }
 function c1PreloadPolicy(remaining,slotRemaining,bufferedAhead,eco){
-  /* 20261217f: preload csak egeszseges aktiv pufferrel. Korabban a
+  /* 20261217g: preload csak egeszseges aktiv pufferrel. Korabban a
      veg elott 20 mp-pel pufferallapottol fuggetlenul indult, es a
      szolo klippel versenyzett savszelessegert -> akadas a klip vegen.
      Most: korai preload csak >=8 mp (eco >=6) pufferrel; keson is
@@ -3693,11 +3726,11 @@ var CHERRY1_STALL_GUARD={
   identityOf:c1StallIdentity,
   blockOf:c1StallBlockOf,
   fmtHMS:c1StallFmtHMS,
-  version:"20261217f"
+  version:"20261217g"
 };
 if(typeof window!=="undefined")window.CHERRY1_STALL_GUARD=CHERRY1_STALL_GUARD;
 })();</script>
-<script async src="https://robszerko.github.io/studio/overlay.js?v=20261217f"></script>
+<script async src="https://robszerko.github.io/studio/overlay.js?v=20261217g"></script>
 
 
 <style>
