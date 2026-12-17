@@ -770,7 +770,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     let ratingEndTime = "23:59";
 
     let enableDaytimeNews = true;
-    let enableMidnightNews = true; /* 20261217k: ejfeli napi osszefoglalo alapbol BE, studioban kikapcsolhato */
+    let enableMidnightNews = true; /* 20261217l: ejfeli napi osszefoglalo alapbol BE, studioban kikapcsolhato */
     let newsStartTime = "06:00";
     let newsEndTime = "23:00";
 
@@ -804,7 +804,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     let crawlerTimer = null;
 
     const deckA = document.getElementById('tv-video-deck-a');
-    const deckB = deckA; /* 20261217k: egy deck, nincs masodik dekoder */
+    const deckB = deckA; /* 20261217l: egy deck, nincs masodik dekoder */
     const newsBgVideo = document.getElementById('tv-news-bg-video');
     const tvScreenContainer = document.getElementById('tv-screen-container');
     const tvBroadcastStinger = document.getElementById('tv-broadcast-stinger');
@@ -833,7 +833,11 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     const hourlyNewsMagazine = document.getElementById('tv-hourly-news-magazine');
     const magNewsBodyGrid = document.getElementById('mag-news-body-grid');
     const magStoryImgFg = document.getElementById('mag-story-img-fg');
+    const magImageWrap = magStoryImgFg ? magStoryImgFg.closest('.mag-image-wrap') : null;
     const magSourceTag = document.getElementById('mag-source-tag');
+    const magCatLbl = document.getElementById('mag-cat-lbl');
+    const magTimeLbl = document.getElementById('mag-time-lbl');
+    const magMainTitleTxt = document.getElementById('mag-main-title-txt');
     const magHeadlineTxt = document.getElementById('mag-headline-txt');
     const magDescTxt = document.getElementById('mag-desc-txt');
     const magWeatherDashboard = document.getElementById('mag-weather-dashboard');
@@ -1082,7 +1086,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         const steps = document.body.classList.contains('c1-eco') || document.body.classList.contains('eco-lite-mode') ? 9 : 12;
         const stepMs = Math.max(20, Math.round(durationMs / steps));
         let step = 0;
-        /* 20261217k: egy decknel outDeck===inDeck; a regi fade a vegen
+        /* 20261217l: egy decknel outDeck===inDeck; a regi fade a vegen
            ugyanazt az elemet nemitotta. Csak felfele fade, muted csak
            felhasznaloi nemitas/autoplay-blokk eseten. */
         inDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || inDeck.__c1AutoplayMuted);
@@ -1499,7 +1503,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         });
         if (ev) handleStallSkip(todayKey, schedule, curClip, ev);
     }
-    /* 20261217k: rovid bizonytalansagra varakozo kepernyo, nem azonnali
+    /* 20261217l: rovid bizonytalansagra varakozo kepernyo, nem azonnali
        tartalek. Akadasjelzes utan 2,6 mp turelem: ha az eredeti klip
        ujra halad, nincs valtas; ha nem, jon a blokkazonos tartalek dal.
        Forrashibanal azonnali valtas marad. Mar szolo tartalek dalt
@@ -2093,20 +2097,198 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         magWeatherDashboard.classList.add('final-fade-out');
     }
 
-    function monitorNewsVideoTime() {
+
+    /* ===== 20261217l: hirado-zene dual-audio loop-crossfade + faliora guard =====
+       A hiradoklip kepe grafikakent fut (nemitan), zeneje ket konnyu audio-
+       elemen keresztfade-el loop-pontokon: soha nem fut ki, nincs csend,
+       nincs hirtelen vagas. Blokkvegen a zene a kovetkezo klipbe uszik at. */
+    let c1NewsAudioEls = [], c1NewsAudioActive = 0, c1NewsAudioSrc = '';
+    let c1NewsAudioTimer = null, c1NewsAudioFade = null, c1NewsAudioGain = 0;
+    let c1NewsAudioFallbackVideo = false, c1NewsGuardLastTry = 0;
+    function c1NewsAudioEnsure() {
+        if (c1NewsAudioEls.length === 2) return c1NewsAudioEls;
+        for (let i = 0; i < 2; i++) {
+            const a = document.createElement('audio');
+            a.preload = 'none'; a.loop = false; a.playsInline = true;
+            a.style.display = 'none'; a.setAttribute('aria-hidden', 'true');
+            document.body.appendChild(a); c1NewsAudioEls.push(a);
+        }
+        return c1NewsAudioEls;
+    }
+    function c1NewsWallElapsed() {
+        if (Date.now() < (window.__c1NewsManualUntil || 0)) return null; /* teszt: sajat ora */
+        const bp = getBudapestNow();
+        return bp.getMinutes() * 60 + bp.getSeconds() + bp.getMilliseconds() / 1000;
+    }
+    function c1NewsAudioApplyVolumes() {
+        const muted = Boolean(c1UserMuted || c1AutoplayBlocked);
+        c1NewsAudioEls.forEach((a, i) => {
+            let g = c1NewsAudioGain;
+            if (c1NewsAudioFade) {
+                const p = Math.min(1, Math.max(0, (Date.now() - c1NewsAudioFade.at) / c1NewsAudioFade.dur));
+                const ang = p * Math.PI / 2;
+                g = (i === c1NewsAudioFade.from) ? Math.cos(ang) : Math.sin(ang);
+                g *= c1NewsAudioGain;
+            } else if (i !== c1NewsAudioActive) g = 0;
+            try { a.muted = muted; a.volume = Math.max(0, Math.min(1, masterVolume * g)); } catch (_) {}
+        });
+        if (newsBgVideo && !c1NewsAudioFallbackVideo) { try { newsBgVideo.muted = true; } catch (_) {} }
+    }
+    function c1NewsAudioTick() {
         if (!isHourlyNewsRunning) return;
         const remainMs = window.__c1NewsBlockEndMs ? window.__c1NewsBlockEndMs - Date.now() : 999999;
         if (remainMs <= 5050) fadeFinalWeatherCard();
-        /* Hiradoklip zeneje hurkolva: loop-pontnal rovid keresztfade,
-           blokkvegen fokozatos lehalkulas, nincs vagasi zores. */
+        /* blokk eleji beuszas: gain 0 -> 1 masfel masodperc alatt */
+        if (c1NewsAudioGain < 1) c1NewsAudioGain = Math.min(1, c1NewsAudioGain + 0.25 / 1.5);
+        const els = c1NewsAudioEls, act = els[c1NewsAudioActive];
+        if (act && Number.isFinite(act.duration) && act.duration > 10 && !c1NewsAudioFade) {
+            const left = act.duration - (act.currentTime || 0);
+            if (left <= 2.5 && remainMs > 4000) {
+                const nxt = els[1 - c1NewsAudioActive];
+                try {
+                    if (nxt.src !== act.src) nxt.src = c1NewsAudioSrc;
+                    nxt.currentTime = 0;
+                    const pr = nxt.play();
+                    if (pr && pr.catch) pr.catch(() => {});
+                    c1NewsAudioFade = { from: c1NewsAudioActive, at: Date.now(), dur: Math.max(600, left * 1000) };
+                } catch (_) {}
+            }
+        }
+        if (c1NewsAudioFade && Date.now() - c1NewsAudioFade.at >= c1NewsAudioFade.dur) {
+            const old = els[c1NewsAudioFade.from];
+            c1NewsAudioActive = 1 - c1NewsAudioFade.from;
+            c1NewsAudioFade = null;
+            try { old.pause(); } catch (_) {}
+        }
+        /* hat­tergrafika atuszas loop-pontnal: opacitas sosem megy 0.35 ala */
         if (newsBgVideo && Number.isFinite(newsBgVideo.duration) && newsBgVideo.duration > 10) {
             const d = newsBgVideo.duration, t = newsBgVideo.currentTime || 0;
-            let gain = 1;
-            if (d - t < 1.4) gain = 0.45 + 0.55 * Math.max(0, (d - t) / 1.4);
-            else if (t < 1.4) gain = 0.45 + 0.55 * Math.min(1, t / 1.4);
-            if (remainMs < 5000) gain *= Math.max(0, remainMs / 5000);
-            try { newsBgVideo.volume = Math.max(0, Math.min(1, masterVolume * gain)); } catch (_) {}
+            let op = 1;
+            if (d - t < 1.25) op = 0.35 + 0.65 * Math.max(0, (d - t) / 1.25);
+            else if (t < 1.25) op = 0.35 + 0.65 * Math.min(1, t / 1.25);
+            newsBgVideo.style.transition = 'opacity .25s linear';
+            newsBgVideo.style.opacity = String(op);
         }
+        c1NewsAudioApplyVolumes();
+    }
+    function c1StartNewsMusic(src) {
+        if (!src) return;
+        const els = c1NewsAudioEnsure();
+        c1NewsAudioSrc = src; c1NewsAudioFallbackVideo = false;
+        c1NewsAudioFade = null; c1NewsAudioGain = 0; c1NewsAudioActive = 0;
+        els.forEach(a => { try { a.pause(); } catch (_) {} });
+        const act = els[0];
+        act.src = src;
+        const seekToWall = () => {
+            try {
+                const el = c1NewsWallElapsed();
+                if (el !== null && Number.isFinite(act.duration) && act.duration > 5)
+                    act.currentTime = el % act.duration;
+            } catch (_) {}
+        };
+        act.onloadedmetadata = seekToWall;
+        if (act.readyState >= 1) seekToWall();
+        if (newsBgVideo) { try { newsBgVideo.muted = true; } catch (_) {} }
+        const pr = act.play();
+        if (pr && pr.catch) pr.catch(() => {
+            /* autoplay tiltas: a videodeck hangja a tartalek, kattintasra a
+               guard ujrainditja az audio-crossfade-et */
+            c1NewsAudioFallbackVideo = true;
+            if (newsBgVideo) c1NewsAudioApplyVolumes();
+        });
+        if (c1NewsAudioTimer) clearInterval(c1NewsAudioTimer);
+        c1NewsAudioTimer = setInterval(c1NewsAudioTick, 250);
+        c1NewsAudioTick();
+    }
+    function c1FadeOutNewsMusic(durMs) {
+        if (c1NewsAudioTimer) { clearInterval(c1NewsAudioTimer); c1NewsAudioTimer = null; }
+        const els = c1NewsAudioEls.slice();
+        if (!els.length) return;
+        const startGain = c1NewsAudioGain, at = Date.now();
+        const iv = setInterval(() => {
+            const p = Math.min(1, (Date.now() - at) / (durMs || 2200));
+            c1NewsAudioGain = startGain * (1 - p);
+            c1NewsAudioApplyVolumes();
+            if (p >= 1) {
+                clearInterval(iv);
+                els.forEach(a => { try { a.pause(); } catch (_) {} });
+                c1NewsAudioFade = null;
+            }
+        }, 100);
+    }
+    /* Faliora guard: hirado-ablakban (06-23 ora :00-:04, ejfel :00-:10)
+       a hirado minden esetben elindul es szinkronban marad, fuggetlenul
+       a menetrend/now-next allapotatol. Max 1-2 mp elteres engedett. */
+    function c1EnsureNewsSync(reason) {
+        try {
+            if (Date.now() < (window.__c1NewsManualUntil || 0)) return false;
+            const bp = getBudapestNow();
+            const h = bp.getHours(), elapsed = bp.getMinutes() * 60 + bp.getSeconds();
+            const dur = h === 0 ? 600 : 240;
+            const inWindow = isNewsEnabledForHour(h) && elapsed < dur;
+            if (!inWindow) return false;
+            if (!isHourlyNewsRunning) {
+                if (Date.now() - c1NewsGuardLastTry < 1500) return false;
+                c1NewsGuardLastTry = Date.now();
+                const started = startHourlyNewsBulletin(h === 0, true);
+                if (started) lastNewsSlotKey = `${getSelectedDateKey(0)}_${String(h).padStart(2, '0')}`;
+                return Boolean(started);
+            }
+            const mag = document.getElementById('tv-hourly-news-magazine');
+            if (elapsed >= 2 && mag && !mag.classList.contains('active') && !newsLaunchTimer) {
+                /* beragadt inditas: ujrainditjuk, nem varunk a kovetkezo orara */
+                isHourlyNewsRunning = false;
+                c1NewsGuardLastTry = 0;
+                return c1EnsureNewsSync('relaunch');
+            }
+            /* pozicio-korrekcio: kep es zene faliora szerint, >1.5 mp-nel seek */
+            const correct = (el) => {
+                if (!el || !Number.isFinite(el.duration) || el.duration <= 5) return;
+                const target = elapsed % el.duration;
+                let drift = Math.abs((el.currentTime || 0) - target);
+                drift = Math.min(drift, el.duration - drift);
+                if (drift > 1.5 && !el.seeking) { try { el.currentTime = target; } catch (_) {} }
+                if (el.paused && !el.ended) { const p = el.play(); if (p && p.catch) p.catch(() => {}); }
+            };
+            if (mag && mag.classList.contains('active')) {
+                correct(newsBgVideo);
+                if (!c1NewsAudioFallbackVideo) correct(c1NewsAudioEls[c1NewsAudioActive]);
+                else if (c1AudioUnlocked && c1NewsAudioSrc) c1StartNewsMusic(c1NewsAudioSrc);
+            }
+            return true;
+        } catch (_) { return false; }
+    }
+
+    function monitorNewsVideoTime() { c1NewsAudioTick(); }
+
+    /* 20261217l: viewerbol hianyzo hirado-segedfuggvenyek (studiobol atemelve);
+       nelkuluk a hirado inditasa ReferenceError-ral elhalt. */
+    function safeNewsImageUrl(value) {
+        const raw = String(value || '').trim();
+        if (!raw) return '';
+        try {
+            const url = new URL(raw, location.href);
+            if (url.protocol !== 'https:' && url.protocol !== 'http:') return '';
+            if (!url.hostname || url.hostname === 'example.invalid' || /^(localhost|127\.|10\.|192\.168\.|169\.254\.)/i.test(url.hostname)) return '';
+            if (/^(?:cherry1(?:[-_ ]?music)?|music[-_ ]?television)$/i.test(url.hostname)) return '';
+            return url.href;
+        } catch (_) { return ''; }
+    }
+    function formatNewsExactTime(dateStr) {
+        const d = dateStr ? new Date(dateStr) : null;
+        if (!d || Number.isNaN(d.getTime())) return "IDŐPONT NÉLKÜL";
+        const time = new Intl.DateTimeFormat('hu-HU', {
+            timeZone: 'Europe/Budapest', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+        }).format(d);
+        const dateKey = new Intl.DateTimeFormat('sv-SE', {
+            timeZone: 'Europe/Budapest', year: 'numeric', month: '2-digit', day: '2-digit'
+        }).format(d);
+        if (dateKey === getSelectedDateKey(0)) return `MA ${time}`;
+        if (dateKey === getSelectedDateKey(-1)) return `TEGNAP ${time}`;
+        const date = new Intl.DateTimeFormat('hu-HU', {
+            timeZone: 'Europe/Budapest', month: '2-digit', day: '2-digit'
+        }).format(d);
+        return `${date} ${time}`;
     }
 
     function launchNewsMagazine() {
@@ -2115,7 +2297,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             ? (customMidnightBgVideoUrl || customNewsBgVideoUrl)
             : customNewsBgVideoUrl;
         const targetSrc = customTargetSrc || BACKUP_STREAM;
-        const defaultDurationSec = isMidnightEdition ? 600 : 240; /* 20261217k: orankent 4 perc, ejfelkor 10 perc */
+        const defaultDurationSec = isMidnightEdition ? 600 : 240; /* 20261217l: orankent 4 perc, ejfelkor 10 perc */
         const isFiniteCustomClip = Boolean(customTargetSrc);
         newsBlockUsesCustomClip = isFiniteCustomClip;
         weatherFinalFadeStarted = false;
@@ -2234,9 +2416,10 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             newsBgVideo.preload = 'auto';
             newsBgVideo.src = targetSrc;
             try { newsBgVideo.currentTime = 0; } catch (e) {}
-            ensureDeckAudio(newsBgVideo, masterVolume);
+            c1NewsAudioApplyVolumes();
             newsBgVideo.loop = true; /* hiradoklip zenével hurkolva a teljes blokk alatt */
             newsBgVideo.classList.add('active');
+            c1StartNewsMusic(targetSrc);
             const activateNewsFallback = () => {
                 if (!isHourlyNewsRunning) return;
                 if (!newsFallbackActivated) {
@@ -2253,6 +2436,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
                         newsBgVideo.classList.remove('active');
                     };
                     newsBgVideo.src = BACKUP_STREAM;
+                    c1StartNewsMusic(BACKUP_STREAM);
                     try { newsBgVideo.load(); } catch (_) {}
                     try {
                         const fallbackPlay = newsBgVideo.play();
@@ -2369,6 +2553,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         renderActiveWeatherPage = null;
         weatherFinalFadeStarted = false;
         if (newsBgVideo) { newsBgVideo.onended = null; newsBgVideo.onerror = null; newsBgVideo.onloadedmetadata = null; newsBgVideo.ontimeupdate = null; }
+        c1FadeOutNewsMusic(2200); /* zene a kovetkezo klipbe uszik, nem fut ki */
         if (magWeatherDashboard) magWeatherDashboard.classList.remove('final-fade-out');
 
         playClipAfterNews();
@@ -2378,7 +2563,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             if (hourlyNewsMagazine) hourlyNewsMagazine.classList.remove('active');
             if (stationClockOverlay) stationClockOverlay.classList.remove('active');
             evaluateAgeRatingVisibility();
-        }, 350);
+        }, 900);
     }
 
     function playClipAfterNews() {
@@ -2519,6 +2704,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     /* ⏱️ VALÓS IDEJŰ MESTER ÓRA ÉS 59:40-ES LEHALKULÁS */
     function updateClock() {
         c1TransitionTick();
+        c1EnsureNewsSync('clock');
         c1SchedulePreloadPreroll();
         const now = getBudapestNow();
         const h = now.getHours(), m = now.getMinutes(), s = now.getSeconds();
@@ -2600,7 +2786,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             const loadingHold = Boolean(deckNow && deckNow._c1SourceState !== 'error' &&
                 (deckNow.readyState < 2 || deckNow.seeking) &&
                 Date.now() - (deckNow._c1LastLoadAt || 0) < 20000);
-            /* 20261217k: hangsebesseg PONTOSAN 1.0 normal lejatszasban.
+            /* 20261217l: hangsebesseg PONTOSAN 1.0 normal lejatszasban.
                A korabbi +-2%-os playbackRate drift-korrekcio huzast/
                cincogast okozott (Robi megerositette). Nincs sebesseg-
                korrekcio: kis elterest toleralunk, nagy elteresnel a
@@ -2654,6 +2840,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
 
     /* 🎬 ADÁSSZINKRON */
     function syncToCurrentWallClockTime() {
+        if (c1EnsureNewsSync('sync')) return;
         if (isHourlyNewsRunning) return;
         const now = getBudapestNow();
         const curSec = (now.getHours() * 3600) + (now.getMinutes() * 60) + now.getSeconds();
@@ -2769,7 +2956,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         if (!isMuted && unmuteBanner) unmuteBanner.style.display = 'none';
     }
 
-    /* 20261217k: elso kattintas/hangfeloldas azonnal faliora-szinkron:
+    /* 20261217l: elso kattintas/hangfeloldas azonnal faliora-szinkron:
        ugyanaz a klip es masodperc mint a studioban. Korabban a kattintas
        csak unmute-olt, a nemitott lejatszas elcsuszott pozicioja maradt
        (12 mp-es Archive-tolerancia + 60 mp-es seek-fek), ezert csak a
@@ -2778,6 +2965,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
        ha mar pontos, nincs ugras. */
     function c1ClickResync() {
         try {
+            if (c1EnsureNewsSync('click')) return;
             if (isHourlyNewsRunning || isVideoTransitioning) return;
             const now = getBudapestNow();
             const curSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
@@ -2802,7 +2990,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     function handleUserUnmuteClick() {
         c1UserMuted = false; c1AudioUnlocked = true; c1AutoplayBlocked = false; try { deckA.__c1AutoplayMuted = false; } catch(e) {}
         ensureDeckAudio(deckA);
-        if (newsBgVideo) ensureDeckAudio(newsBgVideo, masterVolume);
+        if (newsBgVideo) c1NewsAudioApplyVolumes();
         c1ClickResync();
         getActiveDeck().play().catch(()=>{});
         if (unmuteBanner) unmuteBanner.style.display = 'none';
@@ -2879,6 +3067,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
                 if (settings.news_start) newsStartTime = settings.news_start;
                 if (settings.news_end) newsEndTime = settings.news_end;
                 if (settings.news_bg_url) customNewsBgVideoUrl = settings.news_bg_url;
+                c1EnsureNewsSync('settings');
                 if (settings.midnight_bg_url) customMidnightBgVideoUrl = settings.midnight_bg_url;
                 if (settings.seasonal_theme && window.applySeasonalTheme) applySeasonalTheme(settings.seasonal_theme);
                 evaluateAgeRatingVisibility();
@@ -3058,9 +3247,12 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             currentClipIndex = -1;
             syncToCurrentWallClockTime();
         }
+        c1EnsureNewsSync('now-next');
         if (c1NowNextTimer) clearTimeout(c1NowNextTimer);
-        const refreshIn = Math.max(10000, Math.min(60000,
+        let refreshIn = Math.max(10000, Math.min(60000,
             (Number(packet.refreshAtMs || 0) - Date.now()) || 45000));
+        try { const bpN = getBudapestNow(); const toBoundary = (3600 - (bpN.getMinutes() * 60 + bpN.getSeconds())) * 1000 - 2000;
+              if (toBoundary > 3000) refreshIn = Math.min(refreshIn, toBoundary); } catch (_) {}
         c1NowNextTimer = setTimeout(() => { c1NowNextTimer = null; loadNowNext(); }, refreshIn);
         return true;
     }
@@ -3328,7 +3520,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script>/* 20261217k inline stall/transition guard: klip indulhat overlay nelkul is. */
+<script>/* 20261217l inline stall/transition guard: klip indulhat overlay nelkul is. */
 (function(){
 function c1StallHash(str){
   var h=2166136261;str=String(str||"");
@@ -3806,7 +3998,7 @@ function c1AudioDecoded(deck){
   return null;
 }
 function c1PreloadPolicy(remaining,slotRemaining,bufferedAhead,eco){
-  /* 20261217k: preload csak egeszseges aktiv pufferrel. Korabban a
+  /* 20261217l: preload csak egeszseges aktiv pufferrel. Korabban a
      veg elott 20 mp-pel pufferallapottol fuggetlenul indult, es a
      szolo klippel versenyzett savszelessegert -> akadas a klip vegen.
      Most: korai preload csak >=8 mp (eco >=6) pufferrel; keson is
@@ -3835,11 +4027,11 @@ var CHERRY1_STALL_GUARD={
   identityOf:c1StallIdentity,
   blockOf:c1StallBlockOf,
   fmtHMS:c1StallFmtHMS,
-  version:"20261217k"
+  version:"20261217l"
 };
 if(typeof window!=="undefined")window.CHERRY1_STALL_GUARD=CHERRY1_STALL_GUARD;
 })();</script>
-<script async src="https://robszerko.github.io/studio/overlay.js?v=20261217k"></script>
+<script async src="https://robszerko.github.io/studio/overlay.js?v=20261217l"></script>
 
 
 <style>
