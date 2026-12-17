@@ -709,6 +709,8 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
 
 <script>
     const WORKER_URL = "https://kepbenoszlop.androjid21.workers.dev";
+    const NOW_NEXT_URL = "https://cherry1-now-next.androjid21-2c2.workers.dev/api/radio/now-next";
+    const VIEWER_NOW_NEXT_CACHE_KEY = 'cherry1_viewer_now_next_v1';
     const BACKUP_STREAM = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
     const VIEWER_WEATHER_CACHE_KEY = 'cherry1_viewer_open_meteo_cache_v1';
     const VIEWER_SCHEDULE_CACHE_KEY = 'cherry1_viewer_schedule_cache_v1';
@@ -1713,6 +1715,10 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         if (isVideoTransitioning || isHourlyNewsRunning) return;
         const todayKey = getSelectedDateKey(0);
         const schedule = weekSchedules[todayKey] || [];
+        if (schedule.length > 0 && currentClipIndex >= schedule.length - 1) {
+            loadNowNext(true).then(ok => { if (ok) syncToCurrentWallClockTime(); }).catch(() => {});
+            return;
+        }
         if (schedule.length === 1 && schedule[0] && schedule[0].isCarryOver && currentClipIndex === 0) {
             currentClipIndex = -1;
             playbackScheduleDateKey = todayKey;
@@ -2825,6 +2831,91 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         if (!rev || rev !== beforeRev || !weekSchedules[getSelectedDateKey(0)]?.length) return loadCloudSchedule(true);
         return true; // valtozatlan rev + ervenyes cache: nincs teljes letoltes
     }
+    /* Konnyu now/next: viewer bootkor nem var teljes adasmenetre.
+       Proxy csak aktualis ablakot ad; szintetikus mini-menetrendkent
+       illeszkedik a meglevo lejatszo/crossfade/stall logikaba. */
+    let c1NowNextTimer = null, c1NowNextInFlight = false, c1NowNextAttempt = 0, c1NowNextFallbackDone = false;
+    function c1ApplyNowNext(packet) {
+        if (!packet || !Array.isArray(packet.items) || !packet.items.length || !packet.current) return false;
+        const todayKey = getSelectedDateKey(0);
+        const tomorrowKey = getSelectedDateKey(1);
+        const prevClip = (weekSchedules[playbackScheduleDateKey || todayKey] || [])[currentClipIndex] || null;
+        const normalized = packet.items.map(it => {
+            const copy = Object.assign({}, it);
+            const off = Number(it.dayOffset || 0) * 86400;
+            copy.startSec = Number(it.startSec || 0) + off;
+            copy.endSec = Number(it.endSec || 0) + off;
+            return copy;
+        });
+        const tomorrowItems = packet.items.filter(it => Number(it.dayOffset || 0) === 1)
+            .map(it => Object.assign({}, it));
+        const nextSchedules = {};
+        nextSchedules[todayKey] = normalized;
+        if (tomorrowItems.length) nextSchedules[tomorrowKey] = tomorrowItems;
+        if (Array.isArray(packet.fallbacks) && packet.fallbacks.length) {
+            nextSchedules['__c1_fallbacks'] = packet.fallbacks.map(it => Object.assign({}, it));
+        }
+        if (window.CHERRY1_STALL_GUARD && c1StallLocalFills.length) {
+            c1StallLocalFills = c1StallLocalFills.filter(rec => {
+                if (rec.todayKey !== todayKey) return false;
+                const cloudHasFill = normalized.some(it => it && it.isStallFiller &&
+                    Number(it.startSec || 0) >= rec.origStartSec &&
+                    Number(it.startSec || 0) < rec.origEndSec);
+                if (cloudHasFill) return false;
+                window.CHERRY1_STALL_GUARD.reapply(normalized, rec);
+                return true;
+            });
+        }
+        weekSchedules = nextSchedules;
+        playbackScheduleDateKey = todayKey;
+        if (packet.settings) syncCloudSettings(packet.settings);
+        if (packet.schedule_rev) {
+            c1KnownScheduleRev = String(packet.schedule_rev);
+            try { localStorage.setItem('c1-schedule-rev', c1KnownScheduleRev); } catch(_) {}
+        }
+        try { localStorage.setItem(VIEWER_NOW_NEXT_CACHE_KEY, JSON.stringify(packet)); } catch(_) {}
+        let preservedIdx = -1;
+        if (prevClip) {
+            preservedIdx = normalized.findIndex(it => sameScheduledClip(it, prevClip) &&
+                Math.abs(Number(it.startSec || 0) - Number(prevClip.startSec || 0)) < 2);
+        }
+        if (preservedIdx >= 0 && !isVideoTransitioning) {
+            currentClipIndex = preservedIdx;
+            const cur = normalized[currentClipIndex];
+            const nxt = normalized[currentClipIndex + 1] || null;
+            if (cur) updateUnderPlayerMetadata(cur, nxt);
+        } else if (viewerInitialized && !isHourlyNewsRunning && !isVideoTransitioning) {
+            currentClipIndex = -1;
+            syncToCurrentWallClockTime();
+        }
+        if (c1NowNextTimer) clearTimeout(c1NowNextTimer);
+        const refreshIn = Math.max(10000, Math.min(60000,
+            (Number(packet.refreshAtMs || 0) - Date.now()) || 45000));
+        c1NowNextTimer = setTimeout(() => { c1NowNextTimer = null; loadNowNext(); }, refreshIn);
+        return true;
+    }
+    async function loadNowNext(force) {
+        if (c1NowNextInFlight) return false;
+        c1NowNextInFlight = true;
+        try {
+            const packet = await c1FetchJsonTimeout(NOW_NEXT_URL + '?_t=' + Date.now(), 6000);
+            if (!packet || packet.ok === false || !c1ApplyNowNext(packet)) throw new Error('now-next');
+            c1NowNextAttempt = 0;
+            return true;
+        } catch(e) {
+            c1NowNextAttempt++;
+            const delays = [1500, 3000, 6000, 10000, 15000];
+            const d = delays[Math.min(c1NowNextAttempt - 1, delays.length - 1)];
+            if (c1NowNextTimer) clearTimeout(c1NowNextTimer);
+            c1NowNextTimer = setTimeout(() => { c1NowNextTimer = null; loadNowNext(); }, d);
+            if (c1NowNextAttempt >= 3 && !c1NowNextFallbackDone &&
+                !(weekSchedules[getSelectedDateKey(0)] || []).length) {
+                c1NowNextFallbackDone = true;
+                loadCloudSchedule(true).catch(() => {});
+            }
+            return false;
+        } finally { c1NowNextInFlight = false; }
+    }
     function loadViewerWeatherCache() {
         try {
             const cached = JSON.parse(localStorage.getItem(VIEWER_WEATHER_CACHE_KEY) || 'null');
@@ -3015,7 +3106,13 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         enableLowPowerViewerMode();
         loadViewerWeatherCache();
         try { const cachedSettings = JSON.parse(localStorage.getItem(VIEWER_SETTINGS_CACHE_KEY) || 'null'); if (cachedSettings) syncCloudSettings(cachedSettings); } catch(_) {}
-        try { const cachedSched = JSON.parse(localStorage.getItem(VIEWER_SCHEDULE_CACHE_KEY) || 'null'); if (cachedSched && Array.isArray(cachedSched[getSelectedDateKey(0)]) && cachedSched[getSelectedDateKey(0)].length) weekSchedules = c1TrimSchedule(cachedSched); else localStorage.removeItem(VIEWER_SCHEDULE_CACHE_KEY); } catch(_) { try{localStorage.removeItem(VIEWER_SCHEDULE_CACHE_KEY);}catch(__){} }
+        let c1PacketCacheOk = false;
+        try { const cachedPacket = JSON.parse(localStorage.getItem(VIEWER_NOW_NEXT_CACHE_KEY) || 'null');
+            if (cachedPacket && Number(cachedPacket.validUntilMs || 0) > Date.now()) c1PacketCacheOk = c1ApplyNowNext(cachedPacket);
+            else localStorage.removeItem(VIEWER_NOW_NEXT_CACHE_KEY); } catch(_) { try{localStorage.removeItem(VIEWER_NOW_NEXT_CACHE_KEY);}catch(__){} }
+        if (!c1PacketCacheOk) {
+            try { const cachedSched = JSON.parse(localStorage.getItem(VIEWER_SCHEDULE_CACHE_KEY) || 'null'); if (cachedSched && Array.isArray(cachedSched[getSelectedDateKey(0)]) && cachedSched[getSelectedDateKey(0)].length) weekSchedules = c1TrimSchedule(cachedSched); else localStorage.removeItem(VIEWER_SCHEDULE_CACHE_KEY); } catch(_) { try{localStorage.removeItem(VIEWER_SCHEDULE_CACHE_KEY);}catch(__){} }
+        }
         buildClockTicks();
         attachDeckTimeMonitor(deckA);
         attachDeckTimeMonitor(deckB);
@@ -3028,43 +3125,31 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         setTimeout(() => { syncServerNtp().then(() => {
             if (Math.abs(serverTimeOffsetMs) > 250) syncToCurrentWallClockTime();
         }).catch(() => {}); }, 15000);
-        if (weekSchedules[getSelectedDateKey(0)]?.length) {
-            // Cache-first: csak settings+rev ellenorzes; teljes schedule
-            // csak valtozasnal, elso kliphaladas utan hatterben.
-            const knownBefore = c1KnownScheduleRev;
-            c1FetchSettingsRetry().then(settings => {
-                if (!settings) { c1AfterBoot(() => loadCloudSchedule(true)); return; }
-                const rev = String(settings.schedule_rev || '');
-                if (!rev || rev !== knownBefore) c1AfterBoot(() => loadCloudSchedule(true));
-            }).catch(() => {});
-        } else {
-            c1FetchSettingsRetry().catch(() => {});
-            loadCloudSchedule(true).then(() => {
-                if (!isVideoTransitioning && currentClipIndex === -1) syncToCurrentWallClockTime();
-            }).catch(() => {});
-        }
+        /* Now/next elsodleges: egyetlen kis keres, teljes adasmenet
+           bootkor nem toltodik, csak proxy-hiba eseten vegso tartalek. */
+        loadNowNext(true).catch(() => {});
         setTimeout(() => { fetchNewsAndWeather().catch(() => {}); pingViewer(); }, 15000);
 
         // Realtime szinkron: az overlay 1 mp-enkent figyeli a beallitasokat es
         // esemenyben adja at; adasmenet-valtozaskor azonnal ujraolvasunk.
         // Az intervallumok csak biztonsagi tartalekok.
         window.addEventListener('c1-settings', (e) => syncCloudSettings(e.detail));
-        window.addEventListener('c1-schedule-rev', () => loadCloudSchedule(true));
+        window.addEventListener('c1-schedule-rev', () => loadNowNext(true));
         window.addEventListener('pageshow', () => { c1TransitionTick(); syncToCurrentWallClockTime(); });
         document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'visible') { c1TransitionTick(); syncToCurrentWallClockTime(); c1CheckScheduleRev(); }
+            if (document.visibilityState === 'visible') { c1TransitionTick(); syncToCurrentWallClockTime(); loadNowNext(true); }
         });
         setInterval(syncCloudSettings, 30 * 1000);
         /* Schedule ~2,4 MB: 15 mp-enkenti ujratoltes savszelesseget vett el a
            kliptol es akadasokat okozott. Valtozast a schedule_rev esemeny
            jelzi azonnal; itt csak 5 perces biztonsagi ujraellenorzes van. */
-        setInterval(c1CheckScheduleRev, 5 * 60 * 1000);
+        setInterval(() => loadNowNext(), 45 * 1000);
         setInterval(fetchNewsAndWeather, 5 * 60 * 1000);
         setInterval(pingViewer, 45 * 1000);
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script>/* 20261217c inline stall/transition guard: klip indulhat overlay nelkul is. */
+<script>/* 20261217d inline stall/transition guard: klip indulhat overlay nelkul is. */
 (function(){
 function c1StallHash(str){
   var h=2166136261;str=String(str||"");
@@ -3538,7 +3623,7 @@ function c1AudioDecoded(deck){
   return null;
 }
 function c1PreloadPolicy(remaining,slotRemaining,bufferedAhead,eco){
-  /* 20261217c: preload csak egeszseges aktiv pufferrel. Korabban a
+  /* 20261217d: preload csak egeszseges aktiv pufferrel. Korabban a
      veg elott 20 mp-pel pufferallapottol fuggetlenul indult, es a
      szolo klippel versenyzett savszelessegert -> akadas a klip vegen.
      Most: korai preload csak >=8 mp (eco >=6) pufferrel; keson is
@@ -3567,11 +3652,11 @@ var CHERRY1_STALL_GUARD={
   identityOf:c1StallIdentity,
   blockOf:c1StallBlockOf,
   fmtHMS:c1StallFmtHMS,
-  version:"20261217c"
+  version:"20261217d"
 };
 if(typeof window!=="undefined")window.CHERRY1_STALL_GUARD=CHERRY1_STALL_GUARD;
 })();</script>
-<script async src="https://robszerko.github.io/studio/overlay.js?v=20261217c"></script>
+<script async src="https://robszerko.github.io/studio/overlay.js?v=20261217d"></script>
 
 
 <style>
