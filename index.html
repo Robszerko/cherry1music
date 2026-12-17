@@ -770,7 +770,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     let ratingEndTime = "23:59";
 
     let enableDaytimeNews = true;
-    let enableMidnightNews = true; /* 20261217j: ejfeli napi osszefoglalo alapbol BE, studioban kikapcsolhato */
+    let enableMidnightNews = true; /* 20261217k: ejfeli napi osszefoglalo alapbol BE, studioban kikapcsolhato */
     let newsStartTime = "06:00";
     let newsEndTime = "23:00";
 
@@ -804,7 +804,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     let crawlerTimer = null;
 
     const deckA = document.getElementById('tv-video-deck-a');
-    const deckB = deckA; /* 20261217j: egy deck, nincs masodik dekoder */
+    const deckB = deckA; /* 20261217k: egy deck, nincs masodik dekoder */
     const newsBgVideo = document.getElementById('tv-news-bg-video');
     const tvScreenContainer = document.getElementById('tv-screen-container');
     const tvBroadcastStinger = document.getElementById('tv-broadcast-stinger');
@@ -1082,7 +1082,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         const steps = document.body.classList.contains('c1-eco') || document.body.classList.contains('eco-lite-mode') ? 9 : 12;
         const stepMs = Math.max(20, Math.round(durationMs / steps));
         let step = 0;
-        /* 20261217j: egy decknel outDeck===inDeck; a regi fade a vegen
+        /* 20261217k: egy decknel outDeck===inDeck; a regi fade a vegen
            ugyanazt az elemet nemitotta. Csak felfele fade, muted csak
            felhasznaloi nemitas/autoplay-blokk eseten. */
         inDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || inDeck.__c1AutoplayMuted);
@@ -1499,7 +1499,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         });
         if (ev) handleStallSkip(todayKey, schedule, curClip, ev);
     }
-    /* 20261217j: rovid bizonytalansagra varakozo kepernyo, nem azonnali
+    /* 20261217k: rovid bizonytalansagra varakozo kepernyo, nem azonnali
        tartalek. Akadasjelzes utan 2,6 mp turelem: ha az eredeti klip
        ujra halad, nincs valtas; ha nem, jon a blokkazonos tartalek dal.
        Forrashibanal azonnali valtas marad. Mar szolo tartalek dalt
@@ -2115,7 +2115,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             ? (customMidnightBgVideoUrl || customNewsBgVideoUrl)
             : customNewsBgVideoUrl;
         const targetSrc = customTargetSrc || BACKUP_STREAM;
-        const defaultDurationSec = isMidnightEdition ? 600 : 240; /* 20261217j: orankent 4 perc, ejfelkor 10 perc */
+        const defaultDurationSec = isMidnightEdition ? 600 : 240; /* 20261217k: orankent 4 perc, ejfelkor 10 perc */
         const isFiniteCustomClip = Boolean(customTargetSrc);
         newsBlockUsesCustomClip = isFiniteCustomClip;
         weatherFinalFadeStarted = false;
@@ -2600,7 +2600,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             const loadingHold = Boolean(deckNow && deckNow._c1SourceState !== 'error' &&
                 (deckNow.readyState < 2 || deckNow.seeking) &&
                 Date.now() - (deckNow._c1LastLoadAt || 0) < 20000);
-            /* 20261217j: hangsebesseg PONTOSAN 1.0 normal lejatszasban.
+            /* 20261217k: hangsebesseg PONTOSAN 1.0 normal lejatszasban.
                A korabbi +-2%-os playbackRate drift-korrekcio huzast/
                cincogast okozott (Robi megerositette). Nincs sebesseg-
                korrekcio: kis elterest toleralunk, nagy elteresnel a
@@ -2769,7 +2769,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         if (!isMuted && unmuteBanner) unmuteBanner.style.display = 'none';
     }
 
-    /* 20261217j: elso kattintas/hangfeloldas azonnal faliora-szinkron:
+    /* 20261217k: elso kattintas/hangfeloldas azonnal faliora-szinkron:
        ugyanaz a klip es masodperc mint a studioban. Korabban a kattintas
        csak unmute-olt, a nemitott lejatszas elcsuszott pozicioja maradt
        (12 mp-es Archive-tolerancia + 60 mp-es seek-fek), ezert csak a
@@ -3328,7 +3328,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         setInterval(syncServerNtp, 5 * 60 * 1000);
     });
 </script>
-<script>/* 20261217j inline stall/transition guard: klip indulhat overlay nelkul is. */
+<script>/* 20261217k inline stall/transition guard: klip indulhat overlay nelkul is. */
 (function(){
 function c1StallHash(str){
   var h=2166136261;str=String(str||"");
@@ -3806,7 +3806,7 @@ function c1AudioDecoded(deck){
   return null;
 }
 function c1PreloadPolicy(remaining,slotRemaining,bufferedAhead,eco){
-  /* 20261217j: preload csak egeszseges aktiv pufferrel. Korabban a
+  /* 20261217k: preload csak egeszseges aktiv pufferrel. Korabban a
      veg elott 20 mp-pel pufferallapottol fuggetlenul indult, es a
      szolo klippel versenyzett savszelessegert -> akadas a klip vegen.
      Most: korai preload csak >=8 mp (eco >=6) pufferrel; keson is
@@ -3835,11 +3835,11 @@ var CHERRY1_STALL_GUARD={
   identityOf:c1StallIdentity,
   blockOf:c1StallBlockOf,
   fmtHMS:c1StallFmtHMS,
-  version:"20261217j"
+  version:"20261217k"
 };
 if(typeof window!=="undefined")window.CHERRY1_STALL_GUARD=CHERRY1_STALL_GUARD;
 })();</script>
-<script async src="https://robszerko.github.io/studio/overlay.js?v=20261217j"></script>
+<script async src="https://robszerko.github.io/studio/overlay.js?v=20261217k"></script>
 
 
 <style>
