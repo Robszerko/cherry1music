@@ -1450,14 +1450,23 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             if (deck._c1PendingStartHandler === tryStart) deck._c1PendingStartHandler = null;
 
             const target = targetOffset();
-            if (target > 0.75 && !deck._c1SeekDone &&
+            if ((forceOffset || (target > 0.75 && !deck._c1SeekDone)) &&
                 Math.abs((deck.currentTime || 0) - target) > 0.75) {
                 deck._c1SeekDone = true;
                 let played = false, seekRetries = 0;
-                const go = () => { if (played) return; if (Math.abs((deck.currentTime||0)-target)>1.5 && seekRetries<2) { seekRetries++; try{deck.currentTime=target;}catch(e){} setTimeout(go,2500); return; } played = true; tryPlay(); };
+                const go = () => {
+                    if (played) return;
+                    const currentTarget = targetOffset();
+                    if (Math.abs((deck.currentTime || 0) - currentTarget) > 1.5 && seekRetries < 2) {
+                        seekRetries++; try { deck.currentTime = currentTarget; } catch(e) {}
+                        setTimeout(go, 2500); return;
+                    }
+                    if (forceOffset && Math.abs((deck.currentTime || 0) - currentTarget) > 1.5) return;
+                    played = true; tryPlay();
+                };
                 deck.addEventListener('seeked', go, { once: true });
                 setTimeout(go, 4000);
-                try { deck.currentTime = target; } catch (e) { go(); }
+                try { deck.currentTime = targetOffset(); } catch (e) { go(); }
             } else {
                 tryPlay();
             }
