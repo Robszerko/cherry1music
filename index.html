@@ -1378,9 +1378,16 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                                 retries++;
                                 try { deck.currentTime = targetNow(); } catch(e) {}
                                 setTimeout(finishForcedSeek, 1000);
+                            } else {
+                                /* TV-böngészőn a seeked esemény késhet vagy elmaradhat.
+                                   Ne maradjon emiatt üres a teljes adás: induljon el,
+                                   majd az aktív deck falióra-ellenőrzése újra igazítja. */
+                                finished = true;
+                                deck.removeEventListener('seeked', finishForcedSeek);
+                                deck._c1SeekDone = false;
+                                deck.__c1DriftSeekAt = 0;
+                                tryPlay();
                             }
-                            /* Ha a forras nem seekelheto, nem inditjuk rossz
-                               masodpercrol; az atmenetvedo ilyenkor visszaallit. */
                         };
                         deck.addEventListener('seeked', finishForcedSeek);
                         try { deck.currentTime = targetNow(); } catch(e) {
@@ -1396,7 +1403,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                 }
                 const c1Tol2 = /archive\.org\//i.test(streamUrl) ? 12 : 2.5;
                 if (!isLive && offsetSec > 0.75 && Math.abs((deck.currentTime || 0) - offsetSec) > c1Tol2 &&
-                    Date.now() - (deck.__c1DriftSeekAt || 0) > 60000) {
+                    Date.now() - (deck.__c1DriftSeekAt || 0) > 8000) {
                     deck.__c1DriftSeekAt = Date.now();
                     try { deck.currentTime = offsetSec; } catch (e) {}
                 }
@@ -1422,12 +1429,15 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                                 const currentTarget = targetNow();
                                 if (Math.abs((deck.currentTime || 0) - currentTarget) > 1.5 && seekRetries < 2) {
                                     seekRetries++; try { deck.currentTime = currentTarget; } catch(e) {}
-                                    setTimeout(go, 2500); return;
+                                    setTimeout(go, 1400); return;
                                 }
-                                if (forceOffset && Math.abs((deck.currentTime || 0) - currentTarget) > 1.5) return;
+                                if (forceOffset && Math.abs((deck.currentTime || 0) - currentTarget) > 1.5) {
+                                    deck._c1SeekDone = false;
+                                    deck.__c1DriftSeekAt = 0;
+                                }
                                 played = true; tryPlay();
                             };
-                            deck.addEventListener('seeked', go, { once: true }); setTimeout(go, 4000);
+                            deck.addEventListener('seeked', go, { once: true }); setTimeout(go, 1800);
                             try { deck.currentTime = target; } catch(e) { go(); }
                         } else tryPlay();
                     };
@@ -1473,13 +1483,16 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                     const currentTarget = targetOffset();
                     if (Math.abs((deck.currentTime || 0) - currentTarget) > 1.5 && seekRetries < 2) {
                         seekRetries++; try { deck.currentTime = currentTarget; } catch(e) {}
-                        setTimeout(go, 2500); return;
+                        setTimeout(go, 1400); return;
                     }
-                    if (forceOffset && Math.abs((deck.currentTime || 0) - currentTarget) > 1.5) return;
+                    if (forceOffset && Math.abs((deck.currentTime || 0) - currentTarget) > 1.5) {
+                        deck._c1SeekDone = false;
+                        deck.__c1DriftSeekAt = 0;
+                    }
                     played = true; tryPlay();
                 };
                 deck.addEventListener('seeked', go, { once: true });
-                setTimeout(go, 4000);
+                setTimeout(go, 1800);
                 try { deck.currentTime = targetOffset(); } catch (e) { go(); }
             } else {
                 tryPlay();
@@ -3100,7 +3113,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                 if (deckNow.readyState >= 2 && !deckNow.seeking) {
                     const drift = Math.abs((deckNow.currentTime || 0) - offsetNow);
                     const c1Tol = /archive\.org\//i.test(String(clip.url || '')) ? 12 : 2.5;
-                    if (drift > c1Tol && !c1StallHolding() && Date.now() - (deckNow.__c1DriftSeekAt || 0) > 60000) {
+                    if (drift > c1Tol && !c1StallHolding() && Date.now() - (deckNow.__c1DriftSeekAt || 0) > 8000) {
                         deckNow.__c1DriftSeekAt = Date.now();
                         try { deckNow.currentTime = offsetNow; } catch(e){}
                     }
