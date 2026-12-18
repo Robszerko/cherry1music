@@ -2959,6 +2959,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         currentClipIndex = -1;
         playbackScheduleDateKey = todayKey;
         syncToCurrentWallClockTime();
+        c1RefreshV2IndexFromEngine();
     }
 
     /* ⏱️ VALÓS IDEJŰ MESTER ÓRA ÉS 59:40-ES LEHALKULÁS */
@@ -3183,6 +3184,14 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             if (c1Transition) c1AbortTransition('sync-supersede');
         }
         executeVideoCrossfade(fIdx, { joinOffsetSec: offset, fromSync: true });
+    }
+
+    function c1RefreshV2IndexFromEngine() {
+        if (!window.__c1PlayerEngineV2) return;
+        try {
+            const playerState = window.__c1PlayerEngineV2.getState();
+            currentClipIndex = playerState && playerState.activeIndex >= 0 ? playerState.activeIndex : -1;
+        } catch (_) {}
     }
 
     function evaluateAgeRatingVisibility() {
@@ -3491,13 +3500,18 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             if (playbackScheduleDateKey !== todayKey) {
                 currentClipIndex = -1;
                 playbackScheduleDateKey = todayKey;
-                if (viewerInitialized && !isHourlyNewsRunning) syncToCurrentWallClockTime();
+                if (viewerInitialized && !isHourlyNewsRunning) {
+                    syncToCurrentWallClockTime();
+                    c1RefreshV2IndexFromEngine();
+                }
             } else if (previousTodaySig !== nextTodaySig && viewerInitialized && !isHourlyNewsRunning) {
                 // Szerkesztes utan a nezo is a faliora szerinti uj tervre all.
                 currentClipIndex = -1;
                 syncToCurrentWallClockTime();
+                c1RefreshV2IndexFromEngine();
             } else if (viewerInitialized && !isHourlyNewsRunning && currentClipIndex === -1) {
                 syncToCurrentWallClockTime();
+                c1RefreshV2IndexFromEngine();
             }
             return true;
         } catch(e) { c1ScheduleRetry(); return false; }
