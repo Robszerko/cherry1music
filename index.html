@@ -3523,7 +3523,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         if (c1NowNextInFlight) return false;
         c1NowNextInFlight = true;
         try {
-            const packet = await c1FetchJsonTimeout(NOW_NEXT_URL + '?_t=' + Date.now(), 6000);
+            const packet = await c1FetchJsonTimeout(NOW_NEXT_URL + '?_t=' + Date.now(), 4500);
             if (!packet || packet.ok === false || !c1ApplyNowNext(packet)) throw new Error('now-next');
             c1NowNextAttempt = 0;
             return true;
