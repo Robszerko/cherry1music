@@ -161,11 +161,12 @@ function renderSchedule(p){const cur=p.h*60+p.m;const newsLive=(p.h===0&&p.m<10)
 const CITIES=[['Budapest',47.4979,19.0402],['Debrecen',47.5316,21.6273],['Szeged',46.253,20.1414],['Miskolc',48.1035,20.7784],['Pécs',46.0727,18.2323],['Győr',47.6875,17.6504],['Nyíregyháza',47.9554,21.7167],['Kecskemét',46.9062,19.6913]];
 const WCODE={0:'derült',1:'többnyire derült',2:'részben felhős',3:'borult',45:'ködös',48:'zúzmarás köd',51:'gyenge szitálás',53:'szitálás',55:'erős szitálás',61:'gyenge eső',63:'eső',65:'erős eső',71:'gyenge havazás',73:'havazás',75:'erős havazás',80:'zápor',81:'zápor',82:'heves zápor',95:'zivatar'};
 const dec=x=>Number(x).toFixed(1).replace('.',',');
+try{cityWeather=JSON.parse(localStorage.getItem('c1-radio-city-weather')||'[]')}catch(e){}
 async function loadCityWeather(force){if(!force&&Date.now()-cityWeatherAt<120000)return;cityWeatherAt=Date.now();
  try{const lat=CITIES.map(c=>c[1]).join(','),lon=CITIES.map(c=>c[2]).join(',');
   const d=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,pressure_msl,wind_speed_10m,wind_gusts_10m,precipitation&timezone=Europe%2FBudapest`)).json();
-  const arr=Array.isArray(d)?d:[d];cityWeather=CITIES.map((c,i)=>({name:c[0],...(arr[i]&&arr[i].current||{})}));renderInfoPanel();
- }catch(e){}}
+  const arr=Array.isArray(d)?d:[d];cityWeather=CITIES.map((c,i)=>({name:c[0],...(arr[i]&&arr[i].current||{})}));try{localStorage.setItem('c1-radio-city-weather',JSON.stringify(cityWeather))}catch(e){}renderInfoPanel();
+ }catch(e){renderInfoPanel()}}
 function renderInfoPanel(){const inNews=mode==='news'||testActive;
  if(inNews){const segs=(newsManifest&&newsManifest.segments)||[];const elapsed=testActive?(nowMs()-testStarted)/1000:(parts(nowMs()).m*60+parts(nowMs()).s);
   $('infoTitle').textContent='Hírek';infoMode='news';
