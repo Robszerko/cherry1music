@@ -3341,7 +3341,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         if (c1ScheduleRetryTimer) return;
         /* Hálózati hiba esetén ne 15 mp-enként kérjük le újra a teljes,
            nagy adásmenetet. Fokozatos, legfeljebb 5 perces visszalépés. */
-        const delays = [5000,15000,30000,60000,120000,300000];
+        const delays = [15000,30000,60000,120000,300000];
         const d = delays[Math.min(c1ScheduleAttempt, delays.length-1)];
         c1ScheduleAttempt = Math.min(c1ScheduleAttempt + 1, delays.length - 1);
         if (window.__c1BootStatus) window.__c1BootStatus('🍒 Az adásmenet kapcsolata megszakadt – ritkított újrapróbálkozás…');
