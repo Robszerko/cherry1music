@@ -558,8 +558,8 @@ var iv=setInterval(function(){if(window.__c1BootOk){clearInterval(iv);return;}
 var v=document.querySelector('.tv-video-deck.active')||document.querySelector('.tv-video-deck');
 var src=v&&(v.currentSrc||v.src);if(src&&!v.paused&&v.readyState>=2){if(window.__c1BootSrc!==src){window.__c1BootSrc=src;window.__c1BootT=v.currentTime||0;}else if((v.currentTime||0)-window.__c1BootT>=0.3){window.__c1BootReady();clearInterval(iv);return;}}
 var age=Date.now()-t0;
-if(age>8000)window.__c1BootStatus('🍒 Kapcsolódás az adásmenethez…');
-if(age>30000)window.__c1BootStatus('🍒 A videóforrás még nem indult el – frissítés nélkül próbálkozik…');},1000);})();</script>
+if(age>8000)window.__c1BootStatus('🍒 Adásmenet és pontos indulási idő egyeztetése…');
+if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban – az oldal nem indul újra…');},1000);})();</script>
 
 <div class="tv-viewport-container" id="player-main-container">
     <div class="tv-screen-wrapper" id="tv-screen-container">
@@ -1317,7 +1317,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás még nem indult el – 
     }
 
     /* 🎬 LEJÁTSZÓ MOTOR: forrás-újratöltés nélkül, az előtöltött decket használva */
-    function playMediaSource(deck, streamUrl, offsetSec = 0, isLive = false, waitForCanPlay = false) {
+    function playMediaSource(deck, streamUrl, offsetSec = 0, isLive = false, waitForCanPlay = false, forceOffset = false) {
         if (window.__c1R2State && window.__c1R2State.active) return; /* 20261217v manifest kanonikus: fo motor nem nyul a deckhez */
         try { deck.__c1ClipUrl = streamUrl; } catch(e) {}
         if (!deck || !streamUrl) return;
@@ -1338,8 +1338,48 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás még nem indult el – 
         if (deck._c1SourceUrl === streamUrl && deck._c1SourceState !== 'error') {
             deck._c1PendingOffset = offsetSec;
             deck._c1PendingOffsetAt = nowMs;
+            if (forceOffset) {
+                /* Az elozo klip utan ugyanaz a fajl maradhat az inaktiv decken.
+                   A regi _c1SeekDone es a 12 mp-es Archive-tures nem ervenyes
+                   uj faliora-illesztesre: most kotelezoen seekelunk. */
+                deck._c1SeekDone = false;
+                if (deck._c1PendingStartHandler) removePendingDeckStart(deck);
+            }
             if (deck._c1PendingStartHandler) return;
             if (deck.readyState >= 2 && !deck.seeking) {
+                if (forceOffset && !isLive) {
+                    const target = Math.max(0, offsetSec + (Date.now() - nowMs) / 1000);
+                    if (Math.abs((deck.currentTime || 0) - target) > 0.75) {
+                        let finished = false, retries = 0;
+                        const finishForcedSeek = () => {
+                            if (finished || deck._c1SourceUrl !== streamUrl) return;
+                            if (deck.readyState < 2 || deck.seeking) return;
+                            const drift = Math.abs((deck.currentTime || 0) - target);
+                            if (drift <= 1.5) {
+                                finished = true;
+                                deck.removeEventListener('seeked', finishForcedSeek);
+                                deck._c1SeekDone = true;
+                                tryPlay();
+                            } else if (retries < 2) {
+                                retries++;
+                                try { deck.currentTime = target + (Date.now() - nowMs) / 1000; } catch(e) {}
+                                setTimeout(finishForcedSeek, 1000);
+                            }
+                            /* Ha a forras nem seekelheto, nem inditjuk rossz
+                               masodpercrol; az atmenetvedo ilyenkor visszaallit. */
+                        };
+                        deck.addEventListener('seeked', finishForcedSeek);
+                        try { deck.currentTime = target; } catch(e) {
+                            deck.removeEventListener('seeked', finishForcedSeek);
+                            return;
+                        }
+                        setTimeout(finishForcedSeek, 700);
+                        setTimeout(finishForcedSeek, 2500);
+                        return;
+                    }
+                    if (deck.paused && !deck.ended) tryPlay();
+                    return;
+                }
                 const c1Tol2 = /archive\.org\//i.test(streamUrl) ? 12 : 2.5;
                 if (!isLive && offsetSec > 0.75 && Math.abs((deck.currentTime || 0) - offsetSec) > c1Tol2 &&
                     Date.now() - (deck.__c1DriftSeekAt || 0) > 60000) {
@@ -1359,7 +1399,8 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás még nem indult el – 
                         removePendingDeckStart(deck);
                         const target = isLive ? 0 : Math.max(0, (Number(deck._c1PendingOffset) || 0) +
                             (Date.now() - (deck._c1PendingOffsetAt || nowMs)) / 1000);
-                        if (target > 0.75 && !deck._c1SeekDone && Math.abs((deck.currentTime || 0) - target) > 0.75) {
+                        if ((forceOffset || (target > 0.75 && !deck._c1SeekDone)) &&
+                            Math.abs((deck.currentTime || 0) - target) > 0.75) {
                             deck._c1SeekDone = true;
                             let played = false, seekRetries = 0; const go = () => { if (played) return; if (Math.abs((deck.currentTime || 0) - target) > 1.5 && seekRetries < 2) { seekRetries++; try { deck.currentTime = target; } catch(e) {} setTimeout(go, 2500); return; } played = true; tryPlay(); }; deck.addEventListener('seeked', go, { once: true }); setTimeout(go, 4000);
                             try { deck.currentTime = target; } catch(e) { go(); }
@@ -2059,7 +2100,8 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás még nem indult el – 
             purgeDeck(incomingDeck);
             prepareDeckSource(incomingDeck, nextSrc, Boolean(newClip.isLiveStream), true);
             incomingDeck.volume = 0; incomingDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || incomingDeck.__c1AutoplayMuted);
-            playMediaSource(incomingDeck, nextSrc, joinOffsetSec, Boolean(newClip.isLiveStream), false);
+            playMediaSource(incomingDeck, nextSrc, Boolean(newClip.isLiveStream) ? 0 : joinOffsetSec,
+                Boolean(newClip.isLiveStream), false, !newClip.isLiveStream && !newClip.isSpecialLink);
         };
         const onIncomingPlaying = () => c1TransitionTick();
         const onIncomingError = () => c1TransitionTick();
@@ -2080,7 +2122,8 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás még nem indult el – 
         c1Transition.interval = setInterval(c1TransitionTick, 250);
         c1Transition.watchdog = setTimeout(c1TransitionTick, 3000);
         incomingDeck.volume = 0; incomingDeck.__c1EarlyFadeRate = 1; try { incomingDeck.playbackRate = 1; } catch(e) {} /* rovid hangfade, egy deck */
-        playMediaSource(incomingDeck, nextSrc, joinOffsetSec, Boolean(newClip.isLiveStream), false);
+        playMediaSource(incomingDeck, nextSrc, Boolean(newClip.isLiveStream) ? 0 : joinOffsetSec,
+            Boolean(newClip.isLiveStream), false, !newClip.isLiveStream && !newClip.isSpecialLink);
         c1TransitionTick();
     }
 
@@ -2967,7 +3010,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás még nem indult el – 
         if (c1EnsureNewsSync('sync')) return;
         if (isHourlyNewsRunning) return;
         const now = getBudapestNow();
-        const curSec = (now.getHours() * 3600) + (now.getMinutes() * 60) + now.getSeconds();
+        const curSec = (now.getHours() * 3600) + (now.getMinutes() * 60) + now.getSeconds() + now.getMilliseconds() / 1000;
         const todayKey = getSelectedDateKey(0);
         const sched = weekSchedules[todayKey] || [];
 
@@ -2977,8 +3020,16 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás még nem indult el – 
         }
         if (colorbarLayer) colorbarLayer.classList.remove('active');
 
-        let fIdx = sched.findIndex(it => curSec >= it.startSec && curSec < it.endSec);
-        if (fIdx === -1) fIdx = 0;
+        let fIdx = sched.findIndex(it => curSec >= Number(it.startSec || 0) && curSec < Number(it.endSec || 0));
+        if (fIdx === -1) {
+            /* Ha a kis ablakos adasmenet nem fedi le a mostani masodpercet,
+               SOHA ne inditsuk el az elso felsorolt dalt a 0. masodperctol. */
+            const liveDeck = getActiveDeck();
+            if (liveDeck && !liveDeck.paused && !liveDeck.ended && liveDeck.readyState >= 2) return;
+            if (colorbarLayer) colorbarLayer.classList.add('active');
+            if (window.__c1BootStatus) window.__c1BootStatus('🍒 A pontos adasidő egyeztetése…');
+            return;
+        }
 
         let clip = sched[fIdx];
         let startOffset = 0;
@@ -3448,7 +3499,9 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás még nem indult el – 
             const d = delays[Math.min(c1NowNextAttempt - 1, delays.length - 1)];
             if (c1NowNextTimer) clearTimeout(c1NowNextTimer);
             c1NowNextTimer = setTimeout(() => { c1NowNextTimer = null; loadNowNext(); }, d);
-            if (c1NowNextAttempt >= 3 && !c1NowNextFallbackDone &&
+            /* Az elso now/next hiba utan azonnal inditsuk el a teljes
+               adasmenet biztonsagi tartalekat; ne varjunk 3 sikertelen korre. */
+            if (!c1NowNextFallbackDone &&
                 !(weekSchedules[getSelectedDateKey(0)] || []).length) {
                 c1NowNextFallbackDone = true;
                 loadCloudSchedule(true).catch(() => {});
