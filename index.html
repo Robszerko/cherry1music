@@ -1176,7 +1176,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
      */
     function prepareDeckSource(deck, streamUrl, isLive = false, preloadOnly = false) {
         if (!deck || !streamUrl) return;
-        if (preloadOnly) c1WarmNextSource(String(streamUrl)); /* előkészítés: a következő deck néma, nem indul el */
+        if (preloadOnly) { c1WarmNextSource(String(streamUrl)); return; } /* egy deck: nincs elodekodolas */
         streamUrl = String(streamUrl);
 
         if (deck._c1SourceUrl === streamUrl && deck._c1SourceState !== 'error') {
@@ -1620,9 +1620,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         if (bufAhead < 8) return; /* csak egeszseges pufferrel, dekodolas nelkul */
         const nextClip = schedule[(currentClipIndex + 1) % schedule.length];
         if (!nextClip || nextClip.isNews || nextClip.isSpecialLink || nextClip.isLiveStream) return;
-        const incomingDeck = getInactiveDeck();
-        if (incomingDeck) prepareDeckSource(incomingDeck, (nextClip.url || BACKUP_STREAM), false, true);
-        else c1WarmNextSource((nextClip.url || BACKUP_STREAM));
+        c1WarmNextSource((nextClip.url || BACKUP_STREAM));
         c1SetPreloadState('empty');
     }
 
