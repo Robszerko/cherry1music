@@ -1348,13 +1348,13 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             if (deck._c1PendingStartHandler) return;
             if (deck.readyState >= 2 && !deck.seeking) {
                 if (forceOffset && !isLive) {
-                    const target = Math.max(0, offsetSec + (Date.now() - nowMs) / 1000);
-                    if (Math.abs((deck.currentTime || 0) - target) > 0.75) {
+                    const targetNow = () => Math.max(0, offsetSec + (Date.now() - nowMs) / 1000);
+                    if (Math.abs((deck.currentTime || 0) - targetNow()) > 0.75) {
                         let finished = false, retries = 0;
                         const finishForcedSeek = () => {
                             if (finished || deck._c1SourceUrl !== streamUrl) return;
                             if (deck.readyState < 2 || deck.seeking) return;
-                            const drift = Math.abs((deck.currentTime || 0) - target);
+                            const drift = Math.abs((deck.currentTime || 0) - targetNow());
                             if (drift <= 1.5) {
                                 finished = true;
                                 deck.removeEventListener('seeked', finishForcedSeek);
@@ -1362,7 +1362,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                                 tryPlay();
                             } else if (retries < 2) {
                                 retries++;
-                                try { deck.currentTime = target + (Date.now() - nowMs) / 1000; } catch(e) {}
+                                try { deck.currentTime = targetNow(); } catch(e) {}
                                 setTimeout(finishForcedSeek, 1000);
                             }
                             /* Ha a forras nem seekelheto, nem inditjuk rossz
@@ -1397,12 +1397,23 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                         if (deck._c1SourceUrl !== streamUrl) return;
                         if (deck.readyState < 2 || deck.seeking) return;
                         removePendingDeckStart(deck);
-                        const target = isLive ? 0 : Math.max(0, (Number(deck._c1PendingOffset) || 0) +
+                        const targetNow = () => isLive ? 0 : Math.max(0, (Number(deck._c1PendingOffset) || 0) +
                             (Date.now() - (deck._c1PendingOffsetAt || nowMs)) / 1000);
+                        const target = targetNow();
                         if ((forceOffset || (target > 0.75 && !deck._c1SeekDone)) &&
                             Math.abs((deck.currentTime || 0) - target) > 0.75) {
                             deck._c1SeekDone = true;
-                            let played = false, seekRetries = 0; const go = () => { if (played) return; if (Math.abs((deck.currentTime || 0) - target) > 1.5 && seekRetries < 2) { seekRetries++; try { deck.currentTime = target; } catch(e) {} setTimeout(go, 2500); return; } played = true; tryPlay(); }; deck.addEventListener('seeked', go, { once: true }); setTimeout(go, 4000);
+                            let played = false, seekRetries = 0; const go = () => {
+                                if (played) return;
+                                const currentTarget = targetNow();
+                                if (Math.abs((deck.currentTime || 0) - currentTarget) > 1.5 && seekRetries < 2) {
+                                    seekRetries++; try { deck.currentTime = currentTarget; } catch(e) {}
+                                    setTimeout(go, 2500); return;
+                                }
+                                if (forceOffset && Math.abs((deck.currentTime || 0) - currentTarget) > 1.5) return;
+                                played = true; tryPlay();
+                            };
+                            deck.addEventListener('seeked', go, { once: true }); setTimeout(go, 4000);
                             try { deck.currentTime = target; } catch(e) { go(); }
                         } else tryPlay();
                     };
@@ -3336,10 +3347,17 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                 !Array.isArray(fetched[getSelectedDateKey(0)]) || fetched[getSelectedDateKey(0)].length === 0) {
                 c1ScheduleRetry(); return false;
             }
-            fetched = c1TrimSchedule(fetched); c1ScheduleAttempt = 0;
-            if (c1ScheduleRetryTimer) { clearTimeout(c1ScheduleRetryTimer); c1ScheduleRetryTimer = null; }
-
+            fetched = c1TrimSchedule(fetched);
             const todayKey = getSelectedDateKey(0);
+            const checkNow = getBudapestNow();
+            const checkSec = checkNow.getHours() * 3600 + checkNow.getMinutes() * 60 +
+                checkNow.getSeconds() + checkNow.getMilliseconds() / 1000;
+            if (!(fetched[todayKey] || []).some(it =>
+                checkSec >= Number(it.startSec || 0) && checkSec < Number(it.endSec || 0))) {
+                c1ScheduleRetry(); return false;
+            }
+            c1ScheduleAttempt = 0;
+            if (c1ScheduleRetryTimer) { clearTimeout(c1ScheduleRetryTimer); c1ScheduleRetryTimer = null; }
             const previousTodaySig = c1SchedSig(weekSchedules[todayKey]);
             try { localStorage.setItem(VIEWER_SCHEDULE_CACHE_KEY, JSON.stringify(fetched)); } catch(_) {}
             // Helyi akadas-potlas ujraalkalmazasa, amig a studio felhobe
@@ -3411,6 +3429,13 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             copy.endSec = Number(it.endSec || 0) + off;
             return copy;
         }).sort((a, b) => Number(a.startSec || 0) - Number(b.startSec || 0));
+        const checkNow = getBudapestNow();
+        const checkSec = checkNow.getHours() * 3600 + checkNow.getMinutes() * 60 +
+            checkNow.getSeconds() + checkNow.getMilliseconds() / 1000;
+        if (!normalized.some(it => checkSec >= Number(it.startSec || 0) && checkSec < Number(it.endSec || 0))) {
+            /* Hibás/hiányos now-next csomagot nem teszunk aktiv adasmenette. */
+            return false;
+        }
         const tomorrowItems = packet.items.filter(it => Number(it.dayOffset || 0) === 1)
             .map(it => Object.assign({}, it));
         const nextSchedules = {};
