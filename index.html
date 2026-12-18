@@ -729,6 +729,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
     </div>
 </div>
 
+<script src="playback-engine-v2.js?v=20261218a"></script>
 <script>
     const WORKER_URL = "https://kepbenoszlop.androjid21.workers.dev";
     const NOW_NEXT_URL = "https://cherry1-now-next.androjid21-2c2.workers.dev/api/radio/now-next";
@@ -1252,6 +1253,10 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                 hls.on(HlsLib.Events.ERROR, (_event, data) => {
                     if (deck._c1PrepareToken === token && data && data.fatal) {
                         deck._c1SourceState = 'error';
+                        if (deck === deckA && window.__c1PlayerEngineV2 && deck.__c1V2ErrorToken !== token) {
+                            deck.__c1V2ErrorToken = token;
+                            window.__c1PlayerEngineV2.onSourceError('hls-fatal:' + String(data.details || data.type || 'unknown'));
+                        }
                     }
                 });
                 hls.attachMedia(deck);
@@ -1570,6 +1575,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         c1SetPreloadState('empty');
     }
     function c1TransitionTick() {
+        if (window.__c1PlayerEngineV2) return false;
         const state = c1Transition;
         if (!state) return false;
         if (state.token !== playbackSessionId) { c1AbortTransition('session-mismatch'); return true; }
@@ -1606,6 +1612,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
     }
 
     function checkClipStalls() {
+        if (window.__c1PlayerEngineV2) { window.__c1PlayerEngineV2.tick('health-timer'); return; }
         if (window.__c1R2State && window.__c1R2State.active) return; /* 20261217r: R2 manifest kanonikus */
         const G = window.CHERRY1_STALL_GUARD;
         if (!G || isHourlyNewsRunning || isVideoTransitioning) return;
@@ -1700,6 +1707,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         }catch(e){}
     }
     function c1SchedulePreloadPreroll() {
+        if (window.__c1PlayerEngineV2) return;
         const nowMs = Date.now();
         if (nowMs - c1PreloadTickAt < 4000 || isVideoTransitioning || isHourlyNewsRunning) return;
         c1PreloadTickAt = nowMs;
@@ -1731,6 +1739,30 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             });
         }
         deck.ontimeupdate = () => {
+            if (window.__c1PlayerEngineV2) {
+                if (deck !== deckA || isHourlyNewsRunning || isVideoTransitioning) return;
+                const ps = window.__c1PlayerEngineV2.getState();
+                const idx = ps ? ps.activeIndex : -1;
+                const schedule = weekSchedules[getSelectedDateKey(0)] || [];
+                const curClip = schedule[idx];
+                if (!curClip || curClip.isNews || curClip.isLiveStream || curClip.isSpecialLink) return;
+                if (Number.isFinite(deck.duration) && deck.duration > 10) c1ShiftForRealDuration(schedule, idx, Math.round(deck.duration));
+                const curTime = deck.currentTime || 0;
+                const duration = Number.isFinite(deck.duration) && deck.duration > 10 ? deck.duration : (Number(curClip.duration) || 180);
+                const remaining = duration - curTime;
+                if (curTime >= 0.5 && !introTriggeredForTrack) {
+                    introTriggeredForTrack = true;
+                    setCherryTrackCard(aiBlockLabel(curClip), curClip.title, false, cardMetaForClip(curClip));
+                    showCherryTrackCard();
+                    setTimeout(() => {
+                        if (introTriggeredForTrack && outroStep === 0) hideCherryTrackCard();
+                    }, 7000);
+                }
+                if (curTime >= 15 && remaining <= 23 && remaining > 5.5 && outroStep === 0) {
+                    startOutroTrackSequence(schedule, curClip, playbackSessionId);
+                }
+                return;
+            }
             if (window.__c1R2State && window.__c1R2State.active) return; /* 20261217r */
             if (isHourlyNewsRunning || isVideoTransitioning || deck !== getActiveDeck()) return;
             const todayKey = getSelectedDateKey(0);
@@ -1784,6 +1816,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         };
 
         deck.onended = () => {
+            if (window.__c1PlayerEngineV2) { window.__c1PlayerEngineV2.onEnded(); return; }
             if (window.__c1R2State && window.__c1R2State.active) return; /* 20261217r */
             if (isHourlyNewsRunning || deck !== getActiveDeck() || isVideoTransitioning) return;
             const todayKey = getSelectedDateKey(0);
@@ -1930,6 +1963,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
     }
 
     function advanceToNextScheduledClip() {
+        if (window.__c1PlayerEngineV2) { window.__c1PlayerEngineV2.goNext('manual-next'); return; }
         if (window.__c1R2State && window.__c1R2State.active) return; /* 20261217r */
         if (isVideoTransitioning || isHourlyNewsRunning) return;
         const todayKey = getSelectedDateKey(0);
@@ -1948,6 +1982,14 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
     }
 
     function executeVideoCrossfade(customTargetIndex = -1, opts = {}) {
+        if (window.__c1PlayerEngineV2) {
+            const target = customTargetIndex === -1 ? undefined : customTargetIndex;
+            return window.__c1PlayerEngineV2.goToIndex(target, {
+                joinOffsetSec: opts && Number.isFinite(Number(opts.joinOffsetSec)) ? Number(opts.joinOffsetSec) : undefined,
+                fromSync: Boolean(opts && opts.fromSync),
+                reason: opts && opts.reason ? opts.reason : 'manual-transition'
+            });
+        }
         try { return executeVideoCrossfadeInner(customTargetIndex, opts); }
         catch(e) { c1AbortTransition('exception'); console.warn('[CHERRY1] Átmeneti hiba, önjavítás:', e); }
     }
@@ -2187,6 +2229,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
     function startHourlyNewsBulletin(isMidnight = false, startImmediately = false) {
         if (isHourlyNewsRunning) return false;
         isHourlyNewsRunning = true;
+        if (window.__c1PlayerEngineV2) window.__c1PlayerEngineV2.pauseForExternal('hourly-news');
         activeWeatherTier = 0;
         renderActiveWeatherPage = null;
         weatherFinalFadeStarted = false;
@@ -2222,6 +2265,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                 isHourlyNewsRunning = false;
                 if (hourlyNewsMagazine) hourlyNewsMagazine.classList.remove('active');
                 if (newsBgVideo) { try { newsBgVideo.pause(); } catch (_) {} newsBgVideo.classList.remove('active'); }
+                if (window.__c1PlayerEngineV2) setTimeout(() => window.__c1PlayerEngineV2.syncToWallClock(), 250);
             }
         }, waitMs);
         return true;
@@ -2981,6 +3025,11 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             }
         }
 
+        if (window.__c1PlayerEngineV2) {
+            window.__c1PlayerEngineV2.tick('clock');
+            return;
+        }
+
         checkClipStalls();
         // Faliora-kanonikus lejatszas masodpercenkent, olcson: amig a szolo
         // klip idosavjaban vagyunk es nincs csuszas, nincs kereses es nincs
@@ -3059,6 +3108,10 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         if (window.__c1R2State && window.__c1R2State.active) return; /* 20261217r */
         if (c1EnsureNewsSync('sync')) return;
         if (isHourlyNewsRunning) return;
+        if (window.__c1PlayerEngineV2) {
+            window.__c1PlayerEngineV2.syncToWallClock();
+            return;
+        }
         const now = getBudapestNow();
         const curSec = (now.getHours() * 3600) + (now.getMinutes() * 60) + now.getSeconds() + now.getMilliseconds() / 1000;
         const todayKey = getSelectedDateKey(0);
@@ -3213,6 +3266,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
     function c1ClickResync() {
         try {
             if (c1EnsureNewsSync('click')) return;
+            if (window.__c1PlayerEngineV2) { window.__c1PlayerEngineV2.syncToWallClock(); return; }
             if (isHourlyNewsRunning || isVideoTransitioning) return;
             const now = getBudapestNow();
             const curSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
@@ -3244,7 +3298,8 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         ensureDeckAudio(getActiveDeck());
         c1ApplyMasterVolumeAll();
         c1ClickResync();
-        getActiveDeck().play().catch(()=>{});
+        if (!window.__c1PlayerEngineV2) getActiveDeck().play().catch(()=>{});
+        else window.__c1PlayerEngineV2.syncToWallClock();
         if (unmuteBanner) unmuteBanner.style.display = 'none';
     }
 
@@ -3522,6 +3577,13 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             try { localStorage.setItem('c1-schedule-rev', c1KnownScheduleRev); } catch(_) {}
         }
         try { localStorage.setItem(VIEWER_NOW_NEXT_CACHE_KEY, JSON.stringify(packet)); } catch(_) {}
+        if (window.__c1PlayerEngineV2 && viewerInitialized && !isHourlyNewsRunning) {
+            window.__c1PlayerEngineV2.syncToWallClock();
+            const pstate = window.__c1PlayerEngineV2.getState();
+            currentClipIndex = pstate ? pstate.activeIndex : -1;
+            const active = normalized[currentClipIndex];
+            if (active) updateUnderPlayerMetadata(active, normalized[currentClipIndex + 1] || null);
+        } else {
         let preservedIdx = -1;
         if (prevClip) {
             /* Ugyanaz a klip akkor is ugyanaz marad, ha a proxy a frissites
@@ -3559,6 +3621,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         } else if (viewerInitialized && !isHourlyNewsRunning) {
             currentClipIndex = -1;
             syncToCurrentWallClockTime();
+        }
         }
         c1EnsureNewsSync('now-next');
         if (c1NowNextTimer) clearTimeout(c1NowNextTimer);
@@ -3808,6 +3871,123 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         }
         buildClockTicks();
         attachDeckTimeMonitor(deckA);
+
+        const c1PlayerQuery = new URLSearchParams(location.search);
+        const c1R2PilotRequested = c1PlayerQuery.get('r2pilot') === '1' || c1PlayerQuery.get('r2') === '1';
+        const c1LegacyPlayerRequested = c1PlayerQuery.get('legacyPlayer') === '1';
+        if (!c1R2PilotRequested && !c1LegacyPlayerRequested && window.CHERRY1PlayerEngineV2) {
+            try {
+                activeDeckName = 'A';
+                if (deckA) {
+                    deckA.style.removeProperty('display');
+                    deckA.classList.add('active');
+                    deckA.classList.remove('fading-out', 'incoming-top');
+                }
+                if (deckB) {
+                    try { deckB.pause(); deckB.removeAttribute('src'); deckB.load(); } catch (_) {}
+                    deckB.classList.remove('active', 'fading-out', 'incoming-top');
+                    deckB.style.display = 'none';
+                }
+                window.__c1PlayerEngineV2 = window.CHERRY1PlayerEngineV2.create({
+                    video: deckA,
+                    getSchedule: () => weekSchedules[getSelectedDateKey(0)] || [],
+                    getNowSec: () => {
+                        const n = getBudapestNow();
+                        return n.getHours() * 3600 + n.getMinutes() * 60 + n.getSeconds() + n.getMilliseconds() / 1000;
+                    },
+                    getSource: clip => clip && (clip.url || BACKUP_STREAM),
+                    prepareSource: (video, source, clip, meta) => {
+                        // Each V2 attempt deliberately rebuilds the source adapter, including HLS.js.
+                        video._c1SourceUrl = '';
+                        video._c1SourceState = 'error';
+                        video.__c1V2ErrorToken = 0;
+                        prepareDeckSource(video, source, Boolean(clip && clip.isLiveStream), false);
+                        return true;
+                    },
+                    getVolume: () => deckTargetVolume(deckA),
+                    getMuted: () => Boolean(c1UserMuted || c1AutoplayBlocked || deckA.__c1AutoplayMuted || !c1CanUnmuteAudio()),
+                    isBroadcasting: () => {
+                        try { return typeof isTvBroadcasting === 'undefined' ? true : Boolean(isTvBroadcasting); }
+                        catch (_) { return true; }
+                    },
+                    isExternalMode: () => Boolean(isHourlyNewsRunning),
+                    isNewsEnabled: hour => isNewsEnabledForHour(hour),
+                    isBoundaryNext: (current, next) => c1IsBoundaryNext(current, next),
+                    // Single-deck playback uses exact clip ends; no early cut pretending to be a crossfade.
+                    getSegueLead: () => 0,
+                    onTransitionStart: (index, clip, reason) => {
+                        isVideoTransitioning = true;
+                        playbackSessionId++;
+                        introTriggeredForTrack = false;
+                        outroStep = 0;
+                        if (outroStepTimer) clearTimeout(outroStepTimer);
+                        hideCherryTrackCard();
+                    },
+                    onClipActivated: (index, clip, reason, snapshot) => {
+                        currentClipIndex = index;
+                        lastFailedClipIndex = -1;
+                        activeDeckName = 'A';
+                        isVideoTransitioning = false;
+                        introTriggeredForTrack = false;
+                        outroStep = 0;
+                        deckA.classList.add('active');
+                        deckA.classList.remove('fading-out', 'incoming-top');
+                        deckA.style.removeProperty('opacity');
+                        deckA.style.removeProperty('visibility');
+                        if (colorbarLayer) colorbarLayer.classList.remove('active');
+                        updateUnderPlayerMetadata(clip, (weekSchedules[getSelectedDateKey(0)] || [])[index + 1] || null);
+                        currentAgeRating = clip.rating || '12';
+                        evaluateAgeRatingVisibility();
+                        if (wmMainLogoBox) wmMainLogoBox.classList.toggle('is-live', Boolean(clip.isLiveStream));
+                        if (deckA.muted && !c1UserMuted && !c1CanUnmuteAudio()) {
+                            c1AutoplayBlocked = true;
+                            c1PublishMasterVolume();
+                            if (unmuteBanner) unmuteBanner.style.display = 'flex';
+                        }
+                    },
+                    onTransitionFailed: (index, clip, reason, snapshot) => {
+                        isVideoTransitioning = false;
+                        lastFailedClipIndex = index;
+                        if (colorbarLayer) colorbarLayer.classList.add('active');
+                        if (window.__c1BootStatus) window.__c1BootStatus('🍒 A lejátszás helyreállítása nem sikerült – az adás nem ugrik véletlenszerű klipre.');
+                        console.warn('[CHERRY1] A klip nem indult el stabilan; nincs automatikus véletlen átugrás:', clip && clip.title, reason);
+                    },
+                    onPauseFailure: (reason) => {
+                        isVideoTransitioning = false;
+                        if (colorbarLayer) colorbarLayer.classList.add('active');
+                        console.warn('[CHERRY1] A lejátszás megállt, helyreállítás sikertelen:', reason);
+                    },
+                    onNoScheduleSlot: () => {
+                        if (colorbarLayer) colorbarLayer.classList.add('active');
+                    },
+                    onNewsDue: hour => {
+                        const now = getBudapestNow();
+                        const inCurrentHour = now.getHours() === Number(hour);
+                        const started = startHourlyNewsBulletin(Number(hour) === 0, inCurrentHour);
+                        if (started) lastNewsSlotKey = getSelectedDateKey(0) + '_' + String(hour).padStart(2, '0');
+                        return Boolean(started);
+                    },
+                    onAutoplayBlocked: () => {
+                        c1AutoplayBlocked = true;
+                        c1PublishMasterVolume();
+                        if (unmuteBanner) unmuteBanner.style.display = 'flex';
+                    },
+                    onLog: (message, level) => {
+                        if (level === 'error') console.error('[CHERRY1 V2]', message);
+                        else if (level === 'warn') console.warn('[CHERRY1 V2]', message);
+                    }
+                });
+                document.documentElement.classList.add('c1-player-engine-v2');
+                console.info('[CHERRY1] Single-owner playback engine active:', window.CHERRY1PlayerEngineV2.version);
+            } catch (engineError) {
+                window.__c1PlayerEngineV2 = null;
+                console.error('[CHERRY1] V2 engine initialization failed; legacy player remains available.', engineError);
+            }
+        } else if (c1LegacyPlayerRequested) {
+            console.warn('[CHERRY1] Legacy player explicitly requested via ?legacyPlayer=1');
+        } else if (c1R2PilotRequested) {
+            console.warn('[CHERRY1] R2 pilot requested; V2 engine not activated.');
+        }
 
         /* Gyors indulás: helyi cache-ből indulunk, cache nélkül pedig először
            a kis now/next ablakot kérjük. A Cloudflare proxy a teljes tervet
