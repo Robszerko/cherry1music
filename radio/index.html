@@ -36,12 +36,13 @@ h2{margin:0 0 12px}.row{display:grid;grid-template-columns:76px 1fr;gap:10px;pad
 00:10 Éjszaka<br>06:05 Reggel<br>08:05 80-asok 8-kor<br>09:05 90-esek 9-kor<br>10:05 Cherry1 Mix<br>12:05 Délután<br>17:05 🇹🇷 Turkish Cherry<br>18:05 Hungary<br>20:05 80-asok 8-kor<br>21:05 90-esek 9-kor<br>22:05 2000 után<br>23:05 RockCseresznye<br><b>Óránként :00–:05 Hírek</b></div></div>
 <div class="card" style="margin-top:16px"><h2>Adásvezérlő</h2><p id="voiceStatus">Hang: böngésző magyar hang keresése…</p><p id="engine">R2 szegmens • manifest kliphatárok • nincs aznapi ismétlés • LRU random</p></div>
 </aside></main></div>
-<audio id="audio" preload="auto"></audio><audio id="voiceAudio" preload="auto"></audio><audio id="newsAudio" preload="auto" loop src="https://kepbenoszlop.androjid21.workers.dev/api/radio/stream?filename=cherry1_news_bg.mp4"></audio>
+<audio id="audio" preload="auto"></audio><audio id="voiceAudio" preload="auto"></audio><audio id="spotAudio" preload="auto" src="https://cherry1-blocks.tkpflix.workers.dev/blocks/radio/spot-imre-v2.mp3"></audio><audio id="newsAudio" preload="auto" loop src="https://kepbenoszlop.androjid21.workers.dev/api/radio/stream?filename=cherry1_news_bg.mp4"></audio>
 <script>
 'use strict';
-const $=id=>document.getElementById(id),audio=$('audio'),newsAudio=$('newsAudio'),voiceAudio=$('voiceAudio');
+const $=id=>document.getElementById(id),audio=$('audio'),newsAudio=$('newsAudio'),voiceAudio=$('voiceAudio'),spotAudio=$('spotAudio');
 const R2='https://cherry1-blocks.tkpflix.workers.dev',PROXY='https://cherry1-now-next.androjid21-2c2.workers.dev';
-let spokenNews='',spokenSpot='',serverOffset=0,master=.8,muted=false,userOn=false,mode='',segKey='',manifest=null,segStart=0,news=null,lastClip='',lastMode='';
+const SPOT_SEC=10,SPOT_URL=R2+'/blocks/radio/spot-imre-v2.mp3';
+let spokenNews='',spokenSpot='',serverOffset=0,master=.8,muted=false,userOn=false,mode='',segKey='',manifest=null,segStart=0,news=null,lastClip='',lastMode='',spotActive=false,spotEndsAt=0,spotTimer=0,introSpotDone=false,spotPrepared=false;
 const pad=n=>String(n).padStart(2,'0'),nowMs=()=>Date.now()+serverOffset;
 function parts(ms){const p={};new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Budapest',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms)).forEach(x=>p[x.type]=x.value);return{date:`${p.year}-${p.month}-${p.day}`,h:+p.hour,m:+p.minute,s:+p.second}}
 function epoch(date,h,m){const g=Date.parse(`${date}T${pad(h)}:${pad(m)}:00Z`),p=parts(g),shown=Date.parse(`${p.date}T${pad(p.h)}:${pad(p.m)}:${pad(p.s)}Z`);return g-(shown-g)}
@@ -88,7 +89,7 @@ async function updateCover(artist,title,next){
 
 function fmt(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+':'+pad(s%60)}
 function split(t){const i=String(t||'').indexOf(' - ');return i>0?[t.slice(0,i),t.slice(i+3)]:['CHERRY1',t||'']}
-function applyVol(){audio.volume=muted?0:master;newsAudio.volume=muted?0:Math.min(1,master*.34);voiceAudio.volume=muted?0:master;voiceAudio.muted=muted||!userOn;audio.muted=muted||!userOn;newsAudio.muted=muted||!userOn}
+function applyVol(){audio.volume=muted?0:(spotActive?master*.08:master);newsAudio.volume=muted?0:Math.min(1,master*.34);voiceAudio.volume=muted?0:master;spotAudio.volume=muted?0:master;voiceAudio.muted=muted||!userOn;spotAudio.muted=muted||!userOn;audio.muted=muted||!userOn;newsAudio.muted=muted||!userOn}
 function jingle(){if(!userOn||muted)return;try{const C=new(window.AudioContext||window.webkitAudioContext)(),g=C.createGain();g.gain.value=master*.18;g.connect(C.destination);[523,659,784,1046].forEach((f,i)=>{const o=C.createOscillator();o.type='triangle';o.frequency.value=f;o.connect(g);o.start(C.currentTime+i*.13);o.stop(C.currentTime+i*.13+.18)})}catch(e){}}
 
 function pickVoice(gender){const vs=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>/^hu/i.test(v.lang));if(!vs.length)return null;
@@ -114,6 +115,17 @@ async function fallback(){try{const d=await(await fetch(PROXY+'/api/radio/now-ne
  manifest={segment:{block:d.block.title,duration_sec:d.current.duration},clips:[{title:d.current.title,year:d.current.year,output_start_sec:0,output_end_sec:d.current.duration,card_end_sec:d.current.duration}]};
  $('engine').textContent='Archive tartalék • faliórás pozíció'}catch(e){$('status').textContent='Adáskapcsolat újrapróbálása…'}}
 function seekExact(){if(mode!=='music')return;const target=(nowMs()-segStart)/1000;if(target>=0&&Math.abs(audio.currentTime-target)>.35)try{audio.currentTime=target}catch(e){}audio.playbackRate=1}
+function spotWindow(ms,p){const start=epoch(p.date,p.h,p.h===0?10:5),offset=(ms-start)/1000;return offset>=0&&offset<SPOT_SEC?{key:p.date+'-'+p.h,offset,endsAt:start+SPOT_SEC*1000}:null}
+function finishSpot(){if(!spotActive)return;spotActive=false;clearTimeout(spotTimer);try{spotAudio.pause()}catch(e){}if(window.speechSynthesis)speechSynthesis.cancel();applyVol();
+ const target=(nowMs()-segStart)/1000,play=()=>{if(userOn&&mode==='music')audio.play().catch(()=>{})};
+ if(mode==='music'&&target>=0&&Math.abs(audio.currentTime-target)>.35){let done=false;const go=()=>{if(done)return;done=true;play()};audio.addEventListener('seeked',go,{once:true});try{audio.currentTime=target}catch(e){}setTimeout(go,1200)}
+ else play()}
+function startSpot(offset,endsAt,key){if(spotActive&&spokenSpot===key)return;spokenSpot=key;introSpotDone=true;spotPrepared=false;spotActive=true;spotEndsAt=endsAt;audio.pause();applyVol();
+ const play=()=>{try{if(Math.abs(spotAudio.currentTime-offset)>.2)spotAudio.currentTime=offset}catch(e){}spotAudio.playbackRate=1;spotAudio.play().catch(()=>speak('Cserri egy rádió! A zene otthona, egész nap veled. Friss hírek minden órában, kedvenc dalaid megállás nélkül.','male'))};
+ if(!spotAudio.src.includes('spot-imre-v2.mp3')){spotAudio.src=SPOT_URL;spotAudio.load()}
+ if(spotAudio.readyState>=1)play();else spotAudio.addEventListener('loadedmetadata',play,{once:true});
+ clearTimeout(spotTimer);spotTimer=setTimeout(finishSpot,Math.max(0,endsAt-nowMs()));
+ $('voiceStatus').textContent='Hang: Piper Imre • természetes magyar férfi spot • dinamikus zenei ágy'}
 async function loadNews(){try{news=await(await fetch(PROXY+'/api/radio/news-package',{cache:'no-store'})).json()}catch(e){}
  try{const w=await(await fetch('https://api.open-meteo.com/v1/forecast?latitude=47.9554&longitude=21.7167&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&timezone=Europe%2FBudapest')).json();
  $('weather').textContent=`Nyíregyháza: ${w.current.temperature_2m} °C, hőérzet ${w.current.apparent_temperature} °C, szél ${w.current.wind_speed_10m} km/h`}catch(e){}}
@@ -128,27 +140,32 @@ function renderList(){
 }
 async function tick(){const ms=nowMs(),p=parts(ms);$('clock').textContent=`${pad(p.h)}:${pad(p.m)}:${pad(p.s)}`;$('date').textContent=dateLabel(p);
  const newsLen=p.h===0?600:300,isNews=p.m*60+p.s<newsLen;mode=isNews?'news':'music';
- if(mode!==lastMode){lastMode=mode;jingle();if(window.speechSynthesis)speechSynthesis.cancel();if(isNews)loadNews();else loadSegment(p)}
+ if(mode!==lastMode){lastMode=mode;if(isNews)jingle();if(window.speechSynthesis)speechSynthesis.cancel();if(isNews)loadNews();else loadSegment(p)}
  $('newsCard').classList.toggle('show',isNews);$('musicCard').style.display=isNews?'none':'block';
  if(isNews){audio.pause();applyVol();newsAudio.play().catch(()=>{});
   const elapsed=p.m*60+p.s,stories=(news&&news.stories)||[],i=stories.length?Math.min(stories.length-1,Math.floor(elapsed/(newsLen/Math.max(1,stories.length)))):0,s=stories[i];
   if(s){$('newsMeta').textContent=(s.categoryLabel||'HÍREK')+' • '+s.source;$('newsTitle').textContent=s.title;$('newsText').textContent=s.description||''}
-  const nk=p.date+'-'+p.h;if(spokenNews!==nk){spokenNews=nk;voiceAudio.src=`${R2}/blocks/radio/news/${p.date}_${pad(p.h)}.mp3`;voiceAudio.load();voiceAudio.onloadedmetadata=()=>{try{voiceAudio.currentTime=Math.min(elapsed,voiceAudio.duration-1)}catch(e){}voiceAudio.play().catch(()=>{})};voiceAudio.onerror=()=>{if(s)speak('Cherry1 Rádió hírek. '+s.title+'. '+(s.description||''),'female')};$('voiceStatus').textContent='Hang: Piper Anna • élettel teli női hírolvasó'}
+  const nk=p.date+'-'+p.h;if(spokenNews!==nk){spokenNews=nk;voiceAudio.src=`${R2}/blocks/radio/news/${p.date}_${pad(p.h)}.mp3`;voiceAudio.load();voiceAudio.onloadedmetadata=()=>{try{voiceAudio.currentTime=Math.min(elapsed,voiceAudio.duration-1)}catch(e){}voiceAudio.play().catch(()=>{})};voiceAudio.onerror=()=>{if(s)speak('Cserri egy rádió hírei. '+s.title+'. '+(s.description||''),'female')};$('voiceStatus').textContent='Hang: Piper Anna • élettel teli női hírolvasó'}
   $('newsClock').textContent=p.h===0?'Éjféli összefoglaló':'Friss hírek';$('newsFill').style.width=(elapsed/newsLen*100)+'%';$('newsPos').textContent=fmt(elapsed)+' / '+fmt(newsLen);
   $('status').textContent='Hírek • falióra szinkron';return}
- newsAudio.pause();await loadSegment(p);seekExact();applyVol();audio.play().catch(()=>{});
+ newsAudio.pause();await loadSegment(p);
+ const sw=spotWindow(ms,p);
+ if(userOn&&sw&&spokenSpot!==sw.key)startSpot(sw.offset,sw.endsAt,sw.key);
+ else if(userOn&&!sw&&!introSpotDone&&!spotActive){introSpotDone=true;startSpot(0,ms+SPOT_SEC*1000,'intro-'+ms)}
+ if(spotActive&&ms>=spotEndsAt)finishSpot();
+ if(spotActive){audio.pause();const remain=(spotEndsAt-ms)/1000,off=SPOT_SEC-remain,future=(ms-segStart)/1000+remain;if(!spotPrepared&&audio.readyState>=2&&!audio.seeking&&Math.abs(audio.currentTime-future)>.35){spotPrepared=true;try{audio.currentTime=future}catch(e){}}if(spotAudio.readyState>=1&&Math.abs(spotAudio.currentTime-off)>.35)try{spotAudio.currentTime=off}catch(e){}applyVol()}
+ else{seekExact();applyVol();audio.play().catch(()=>{})}
  if(manifest){const t=(ms-segStart)/1000,clips=manifest.clips||[],c=clips.find(c=>t>=c.output_start_sec&&t<(c.card_end_sec||c.output_end_sec))||clips[0];
   if(c){const a=split(c.title);$('artist').textContent=a[0]+(c.year?' • '+c.year:'');$('title').textContent=a[1];
    const d=(c.card_end_sec||c.output_end_sec)-c.output_start_sec,pos=t-c.output_start_sec;$('fill').style.width=Math.min(100,pos/d*100)+'%';$('pos').textContent=fmt(pos);$('dur').textContent=fmt(d);
    if(lastClip!==c.title){lastClip=c.title;renderList();updateCover(a[0],a[1],clips[clips.indexOf(c)+1])}}
-  const sk=p.date+'-'+p.h;if(spokenSpot!==sk&&(p.m<6||userOn&&!spokenSpot)){spokenSpot=sk;voiceAudio.src=R2+'/blocks/radio/spot-imre.mp3';voiceAudio.currentTime=0;voiceAudio.play().catch(()=>speak('Cherry1 Rádió. A zene otthona.','male'));$('voiceStatus').textContent='Hang: Piper Imre • férfi spot • Piper Anna • élettel teli női hírolvasó'}
   $('block').textContent=(manifest.segment&&manifest.segment.block)||'Cherry1 Rádió';renderList();
-  const drift=Math.abs(audio.currentTime-t);$('status').textContent='Falióra szinkron • eltérés '+drift.toFixed(1)+' mp'}
+  const drift=Math.abs(audio.currentTime-t);$('status').textContent=spotActive?'Rádióspot • zene faliórás vágással következik':'Falióra szinkron • eltérés '+drift.toFixed(1)+' mp'}
 }
-$('play').onclick=async()=>{userOn=true;$('play').textContent='● Adás szól';await syncServer();seekExact();applyVol();jingle();spokenSpot='';tick()};
+$('play').onclick=async()=>{userOn=true;$('play').textContent='● Adás szól';await syncServer();seekExact();applyVol();tick()};
 $('vol').oninput=e=>{master=e.target.value/100;applyVol()};
 $('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Hang vissza':'Némítás';applyVol()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncServer();seekExact();tick()}});
 syncServer().then(()=>{tick();setInterval(tick,500);setInterval(syncServer,60000);setInterval(()=>{const p=parts(nowMs());if(p.m>=58)loadNews()},30000)});
-window.__cherryRadio={tick,segmentFor,parts,seekExact,dateLabel,fetchCover,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime}}};
+window.__cherryRadio={tick,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,finishSpot,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,spotActive,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused}}};
 </script></body></html>
