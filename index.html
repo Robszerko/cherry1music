@@ -1660,7 +1660,9 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
                 : (Number(curClip.duration) || 180);
             const remaining = duration - curTime;
 
-            if (curTime >= 5 && curTime < 13 && !introTriggeredForTrack) {
+            /* Azonnali dalkártya: falióra-offsettel belépő klipnél a
+               currentTime már 5-13 mp fölött lehet az első timeupdate-kor. */
+            if (curTime >= 0.5 && !introTriggeredForTrack) {
                 introTriggeredForTrack = true;
                 setCherryTrackCard(aiBlockLabel(curClip), curClip.title, false, cardMetaForClip(curClip));
                 showCherryTrackCard();
@@ -1978,13 +1980,10 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
                         return;
                     }
                 }
-                const failNow = getBudapestNow();
-                const failSec = failNow.getHours()*3600 + failNow.getMinutes()*60 + failNow.getSeconds();
-                if (failSec >= Number(newClip.startSec || 0)) {
-                    cleanupStinger();
-                    setTimeout(() => { if (!isVideoTransitioning && !isHourlyNewsRunning) executeVideoCrossfade(); }, 0);
-                    return;
-                }
+                /* Sikertelen átmenetnél az indexet MINDIG visszaállítjuk a ténylegesen
+                   futó klipre. Korábban a határidő után induló újrapróbálás a
+                   sikertelen célindexről folytatta az indexelést; ettől a falióra
+                   és az aktív deck eltérhetett, később pedig visszaugorhatott. */
                 currentClipIndex = previousClipIndex;
                 const previousClip = schedule[previousClipIndex];
                 if (previousClip) {
@@ -1992,6 +1991,15 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
                     currentAgeRating = previousClip.rating || '12';
                     evaluateAgeRatingVisibility();
                     if (wmMainLogoBox) wmMainLogoBox.classList.toggle('is-live', Boolean(previousClip.isLiveStream));
+                }
+                const failNow = getBudapestNow();
+                const failSec = failNow.getHours()*3600 + failNow.getMinutes()*60 + failNow.getSeconds();
+                if (failSec >= Number(newClip.startSec || 0)) {
+                    cleanupStinger();
+                    /* executeVideoCrossfade parte dall'ultimo deck realmente attivo;
+                       lastFailedClipIndex salta il contenuto che non è partito. */
+                    setTimeout(() => { if (!isVideoTransitioning && !isHourlyNewsRunning) executeVideoCrossfade(); }, 0);
+                    return;
                 }
                 cleanupStinger();
                 const currentEnded = Boolean(currentDeck.ended || (Number.isFinite(currentDeck.duration) && currentDeck.duration > 0 && currentDeck.currentTime >= currentDeck.duration - 0.25));
