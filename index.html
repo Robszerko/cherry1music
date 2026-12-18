@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="referrer" content="no-referrer-when-downgrade">
 <title>CHERRY1 MUSIC TELEVISION · LIVE STREAM</title>
+<link rel="icon" href="data:,">
 <script>/*20261217v lite-first: dontes meg CSS/parse elott, gyenge TV ne omoljon ossze*/
 (function(){try{var ua=navigator.userAgent||'',c=navigator.hardwareConcurrency||0,m=navigator.deviceMemory||0;
 var lite=/Android|SmartTV|BRAVIA|AFT|MiTV|Google TV/i.test(ua)||(c&&c<=4)||(m&&m<=3)||(navigator.connection&&navigator.connection.saveData)||matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -744,6 +745,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
     });
 
     let serverTimeOffsetMs = 0;
+    let serverTimeSyncedAt = 0;
     let clientViewerId = "c1_view_" + Math.random().toString(36).substr(2, 9);
 
     let weekSchedules = {};
@@ -2126,7 +2128,10 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         const onIncomingPlaying = () => c1TransitionTick();
         const onIncomingError = () => c1TransitionTick();
         const G = window.CHERRY1_STALL_GUARD;
-        const guard = G && G.createTransitionGuard ? G.createTransitionGuard(Object.assign({proveSec:0.18,softResetMs:5000,deadlineMs:9000,verifySec:0.25,verifyDeadlineMs:1800},opts.earlyFade?{verifySec:5.8,verifyDeadlineMs:7000}:{})) : null;
+        /* Android TV-n egy Archive.org MP4 seekje/betöltése 9 mp-nél is tovább
+           tarthat. A régi határidő idő előtt kihagyta a dalt, majd a következőt
+           próbálta; a futó klip addig változatlanul szólhat. */
+        const guard = G && G.createTransitionGuard ? G.createTransitionGuard(Object.assign({proveSec:0.18,softResetMs:10000,deadlineMs:25000,verifySec:0.25,verifyDeadlineMs:3500},opts.earlyFade?{verifySec:5.8,verifyDeadlineMs:7000}:{})) : null;
         if (!guard) { isVideoTransitioning = false; setTimeout(() => syncToCurrentWallClockTime(), 1000); return; }
         guard.begin(transitionSessionId, Date.now(), incomingDeck.currentTime || 0);
         c1Transition = { token: transitionSessionId, targetIdx: nextIdx, incoming: incomingDeck,
@@ -3351,7 +3356,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         if (c1ScheduleInFlight) return false;
         c1ScheduleInFlight = true;
         try {
-            let fetched = await c1FetchJsonTimeout(`${WORKER_URL}/api/radio/schedule?_t=${Date.now()}`, 15000);
+            let fetched = await c1FetchJsonTimeout(`${WORKER_URL}/api/radio/schedule?_t=${Date.now()}`, 30000);
             if (!fetched || typeof fetched !== 'object' || Array.isArray(fetched) ||
                 !Array.isArray(fetched[getSelectedDateKey(0)]) || fetched[getSelectedDateKey(0)].length === 0) {
                 c1ScheduleRetry(); return false;
@@ -3361,8 +3366,12 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             const checkNow = getBudapestNow();
             const checkSec = checkNow.getHours() * 3600 + checkNow.getMinutes() * 60 +
                 checkNow.getSeconds() + checkNow.getMilliseconds() / 1000;
-            if (!(fetched[todayKey] || []).some(it =>
-                checkSec >= Number(it.startSec || 0) && checkSec < Number(it.endSec || 0))) {
+            const hasCurrentSlot = (fetched[todayKey] || []).some(it =>
+                checkSec >= Number(it.startSec || 0) && checkSec < Number(it.endSec || 0));
+            /* Hideginditaskor a teljes adasmenet es az NTP parhuzamosan erkezik.
+               A korai kliensorat meg nem hasonlitjuk a meg nem korrigalt orahoz;
+               a boot Promise.all utan mar a hitelesitett faliora dont. */
+            if (!hasCurrentSlot && viewerInitialized) {
                 c1ScheduleRetry(); return false;
             }
             c1ScheduleAttempt = 0;
@@ -3424,7 +3433,11 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             c1NowNextTimer = setTimeout(() => { c1NowNextTimer = null; loadNowNext(); }, 5000);
             return true;
         }
-        if (Number(packet.serverNowMs) > 0 && Number(packet.validUntilMs || 0) > Date.now()) {
+        if (Number(packet.serverNowMs) > 0 && Number(packet.validUntilMs || 0) > Date.now() &&
+            (!serverTimeSyncedAt || Date.now() - serverTimeSyncedAt > 10 * 60 * 1000)) {
+            /* A csomag ideje csak tartalek. Az HTTP Date fejleces NTP-szinkront
+               friss now/next valasz nem irhatja felul, mert annak atviteli
+               kesese masodperces faliora-ugrast okozhat. */
             const off = Number(packet.serverNowMs) - Date.now();
             if (Math.abs(off) < 300000) serverTimeOffsetMs = off;
         }
@@ -3700,7 +3713,10 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             const res = await fetch(`${WORKER_URL}/api/radio/settings?_t=${Date.now()}`, { method: 'HEAD', signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(3000) : undefined });
             const roundTrip = (performance.now() - start) / 2;
             const dateHeader = res.headers.get('date');
-            if (dateHeader) serverTimeOffsetMs = (new Date(dateHeader).getTime() + roundTrip) - Date.now();
+            if (dateHeader) {
+                serverTimeOffsetMs = (new Date(dateHeader).getTime() + roundTrip) - Date.now();
+                serverTimeSyncedAt = Date.now();
+            }
         } catch(e){}
     }
 
@@ -4310,7 +4326,7 @@ var CHERRY1_STALL_GUARD={
 };
 if(typeof window!=="undefined")window.CHERRY1_STALL_GUARD=CHERRY1_STALL_GUARD;
 })();</script>
-<script async src="https://robszerko.github.io/studio/overlay.js?v=20261217v"></script>
+<script async src="https://robszerko.github.io/studio/overlay.js?v=20261218a"></script>
 
 
 <style>
