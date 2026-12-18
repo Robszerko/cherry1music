@@ -558,9 +558,8 @@ var iv=setInterval(function(){if(window.__c1BootOk){clearInterval(iv);return;}
 var v=document.querySelector('.tv-video-deck.active')||document.querySelector('.tv-video-deck');
 var src=v&&(v.currentSrc||v.src);if(src&&!v.paused&&v.readyState>=2){if(window.__c1BootSrc!==src){window.__c1BootSrc=src;window.__c1BootT=v.currentTime||0;}else if((v.currentTime||0)-window.__c1BootT>=0.3){window.__c1BootReady();clearInterval(iv);return;}}
 var age=Date.now()-t0;
-if(age>8000)window.__c1BootStatus('🍒 Adásmenet betöltése, újrapróbálkozás…');
-if(age>30000){clearInterval(iv);try{var last=Number(sessionStorage.getItem('c1-boot-reload')||0);
-if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.now()));location.reload();}}catch(e){}}},250);})();</script>
+if(age>8000)window.__c1BootStatus('🍒 Kapcsolódás az adásmenethez…');
+if(age>30000)window.__c1BootStatus('🍒 A videóforrás még nem indult el – frissítés nélkül próbálkozik…');},1000);})();</script>
 
 <div class="tv-viewport-container" id="player-main-container">
     <div class="tv-screen-wrapper" id="tv-screen-container">
@@ -1933,11 +1932,8 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         }
         currentClipIndex = nextIdx;
         playbackScheduleDateKey = todayKey;
-        const nextUpcomingClip = schedule[(currentClipIndex + 1) % schedule.length];
-        updateUnderPlayerMetadata(newClip, nextUpcomingClip);
-        currentAgeRating = newClip.rating || '12';
-        evaluateAgeRatingVisibility();
-        if (wmMainLogoBox) wmMainLogoBox.classList.toggle('is-live', Boolean(newClip.isLiveStream));
+        /* A kovetkezo dal felirata csak akkor jelenik meg, amikor az uj
+           decken a lejatszas tenylegesen bizonyitott (performDeckSwap). */
 
         if (tvBroadcastStinger && stingerCurtain && (newClip.isSpecialLink || newClip.isLiveStream)) {
             const parsed = parseArtistAndTitle(newClip.title);
@@ -2022,6 +2018,11 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             incomingDeck.classList.remove('fading-out');
             incomingDeck.classList.add('active','incoming-top');
             activeDeckName = incomingDeckName;
+            const nextUpcomingClip = schedule[(nextIdx + 1) % schedule.length];
+            updateUnderPlayerMetadata(newClip, nextUpcomingClip);
+            currentAgeRating = newClip.rating || '12';
+            evaluateAgeRatingVisibility();
+            if (wmMainLogoBox) wmMainLogoBox.classList.toggle('is-live', Boolean(newClip.isLiveStream));
             incomingDeck.style.removeProperty('transition');
             if (opts.earlyFade) { incomingDeck.__c1EarlyFadeRate=c1EarlyFadeRate(newClip); try{incomingDeck.playbackRate=incomingDeck.__c1EarlyFadeRate;}catch(e){} }
             performViewerAudioCrossfade(currentDeck, incomingDeck, 450);
@@ -3262,10 +3263,12 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     let c1ScheduleInFlight = false, c1ScheduleRetryTimer = null, c1ScheduleAttempt = 0;
     function c1ScheduleRetry() {
         if (c1ScheduleRetryTimer) return;
-        const delays = [1500,3000,6000,10000,15000];
+        /* Hálózati hiba esetén ne 15 mp-enként kérjük le újra a teljes,
+           nagy adásmenetet. Fokozatos, legfeljebb 5 perces visszalépés. */
+        const delays = [5000,15000,30000,60000,120000,300000];
         const d = delays[Math.min(c1ScheduleAttempt, delays.length-1)];
-        c1ScheduleAttempt++;
-        if (window.__c1BootStatus) window.__c1BootStatus('🍒 Adásmenet betöltése, újrapróbálkozás…');
+        c1ScheduleAttempt = Math.min(c1ScheduleAttempt + 1, delays.length - 1);
+        if (window.__c1BootStatus) window.__c1BootStatus('🍒 Az adásmenet kapcsolata megszakadt – ritkított újrapróbálkozás…');
         c1ScheduleRetryTimer = setTimeout(() => { c1ScheduleRetryTimer = null; loadCloudSchedule(); }, d);
     }
     async function loadCloudSchedule(force) {
@@ -3283,6 +3286,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
                 c1ScheduleRetry(); return false;
             }
             fetched = c1TrimSchedule(fetched); c1ScheduleAttempt = 0;
+            if (c1ScheduleRetryTimer) { clearTimeout(c1ScheduleRetryTimer); c1ScheduleRetryTimer = null; }
 
             const todayKey = getSelectedDateKey(0);
             const previousTodaySig = c1SchedSig(weekSchedules[todayKey]);
@@ -3335,6 +3339,13 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     let c1NowNextTimer = null, c1NowNextInFlight = false, c1NowNextAttempt = 0, c1NowNextFallbackDone = false;
     function c1ApplyNowNext(packet) {
         if (!packet || !Array.isArray(packet.items) || !packet.items.length || !packet.current) return false;
+        /* Menetrendcsomagot nem cserelunk le klipvaltas kozben: a futo
+           atmenet az elozo tomb indexeivel dolgozik. 5 mp mulva ujraolvassuk. */
+        if (isVideoTransitioning) {
+            if (c1NowNextTimer) clearTimeout(c1NowNextTimer);
+            c1NowNextTimer = setTimeout(() => { c1NowNextTimer = null; loadNowNext(); }, 5000);
+            return true;
+        }
         if (Number(packet.serverNowMs) > 0 && Number(packet.validUntilMs || 0) > Date.now()) {
             const off = Number(packet.serverNowMs) - Date.now();
             if (Math.abs(off) < 300000) serverTimeOffsetMs = off;
@@ -3348,7 +3359,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             copy.startSec = Number(it.startSec || 0) + off;
             copy.endSec = Number(it.endSec || 0) + off;
             return copy;
-        });
+        }).sort((a, b) => Number(a.startSec || 0) - Number(b.startSec || 0));
         const tomorrowItems = packet.items.filter(it => Number(it.dayOffset || 0) === 1)
             .map(it => Object.assign({}, it));
         const nextSchedules = {};
@@ -3378,15 +3389,39 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         try { localStorage.setItem(VIEWER_NOW_NEXT_CACHE_KEY, JSON.stringify(packet)); } catch(_) {}
         let preservedIdx = -1;
         if (prevClip) {
-            preservedIdx = normalized.findIndex(it => sameScheduledClip(it, prevClip) &&
-                Math.abs(Number(it.startSec || 0) - Number(prevClip.startSec || 0)) < 2);
+            /* Ugyanaz a klip akkor is ugyanaz marad, ha a proxy a frissites
+               miatt nehany masodperccel arrébb teszi a kezdopontjat. */
+            preservedIdx = normalized.findIndex(it => sameScheduledClip(it, prevClip));
         }
-        if (preservedIdx >= 0 && !isVideoTransitioning) {
+        if (preservedIdx < 0 && prevClip) {
+            /* Ha a kis ablakos valasz atmenetileg kihagyja a meg futo
+               klipet, ne vagjuk le: tartsuk meg a valodi slot vegeig. */
+            const bp = getBudapestNow();
+            const wallSec = bp.getHours() * 3600 + bp.getMinutes() * 60 + bp.getSeconds();
+            const activeDeck = getActiveDeck();
+            const source = String(activeDeck && (activeDeck._c1SourceUrl || activeDeck.currentSrc || activeDeck.src) || '');
+            const expected = [prevClip.url, prevClip.fallbackUrl].filter(Boolean).map(String);
+            const sourceMatches = !source || !expected.length || expected.includes(source) ||
+                (!prevClip.url && source === String(BACKUP_STREAM));
+            const stillInSlot = wallSec >= Number(prevClip.startSec || 0) &&
+                wallSec < Number(prevClip.endSec || 0);
+            const actuallyPlaying = activeDeck && !activeDeck.paused && !activeDeck.ended &&
+                activeDeck.readyState >= 2 && (activeDeck.currentTime || 0) > 0.3;
+            if (stillInSlot && actuallyPlaying && sourceMatches) {
+                normalized.unshift(Object.assign({}, prevClip));
+                preservedIdx = 0;
+            }
+        }
+        if (preservedIdx >= 0) {
             currentClipIndex = preservedIdx;
             const cur = normalized[currentClipIndex];
             const nxt = normalized[currentClipIndex + 1] || null;
-            if (cur) updateUnderPlayerMetadata(cur, nxt);
-        } else if (viewerInitialized && !isHourlyNewsRunning && !isVideoTransitioning) {
+            const activeDeck = getActiveDeck();
+            const videoAlive = activeDeck && !activeDeck.paused && !activeDeck.ended &&
+                activeDeck.readyState >= 2 && (activeDeck.currentTime || 0) > 0.3;
+            if (cur && videoAlive) updateUnderPlayerMetadata(cur, nxt);
+            else if (viewerInitialized && !isHourlyNewsRunning) syncToCurrentWallClockTime();
+        } else if (viewerInitialized && !isHourlyNewsRunning) {
             currentClipIndex = -1;
             syncToCurrentWallClockTime();
         }
@@ -3409,7 +3444,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             return true;
         } catch(e) {
             c1NowNextAttempt++;
-            const delays = [1500, 3000, 6000, 10000, 15000];
+            const delays = [5000, 15000, 30000, 60000, 120000, 300000];
             const d = delays[Math.min(c1NowNextAttempt - 1, delays.length - 1)];
             if (c1NowNextTimer) clearTimeout(c1NowNextTimer);
             c1NowNextTimer = setTimeout(() => { c1NowNextTimer = null; loadNowNext(); }, d);
