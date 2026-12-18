@@ -1369,7 +1369,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                                masodpercrol; az atmenetvedo ilyenkor visszaallit. */
                         };
                         deck.addEventListener('seeked', finishForcedSeek);
-                        try { deck.currentTime = target; } catch(e) {
+                        try { deck.currentTime = targetNow(); } catch(e) {
                             deck.removeEventListener('seeked', finishForcedSeek);
                             return;
                         }
@@ -3523,7 +3523,10 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         if (c1NowNextInFlight) return false;
         c1NowNextInFlight = true;
         try {
-            const packet = await c1FetchJsonTimeout(NOW_NEXT_URL + '?_t=' + Date.now(), 4500);
+            /* A proxy maga is 6 mp settings + legfeljebb 15 mp schedule
+               upstream letöltést végez. Rövidebb kliens-timeout minden hideg
+               indulásnál félbeszakította és párhuzamos nagy lekérést indított. */
+            const packet = await c1FetchJsonTimeout(NOW_NEXT_URL + '?_t=' + Date.now(), 23000);
             if (!packet || packet.ok === false || !c1ApplyNowNext(packet)) throw new Error('now-next');
             c1NowNextAttempt = 0;
             return true;
@@ -3753,17 +3756,28 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         buildClockTicks();
         attachDeckTimeMonitor(deckA);
 
-        /* Gyors belepes: helyi menetrend azonnal indul, NTP/settings/schedule
-           hatterben korrigal. Korabban await-elt NTP es hatarido nelkuli
-           fetch blokkolta az indulast, ezert kellett tobbszor frissiteni. */
-        if (weekSchedules[getSelectedDateKey(0)]?.length) { syncToCurrentWallClockTime(); }
-        viewerInitialized = true;
-        setTimeout(() => { syncServerNtp().then(() => {
-            if (Math.abs(serverTimeOffsetMs) > 250) syncToCurrentWallClockTime();
-        }).catch(() => {}); }, 15000);
-        /* Now/next elsodleges: egyetlen kis keres, teljes adasmenet
-           bootkor nem toltodik, csak proxy-hiba eseten vegso tartalek. */
-        loadNowNext(true).catch(() => {});
+        /* Gyors indulás: ha van helyi cache, azonnal abból indulunk.
+           Cache nélküli hideg indulásnál nincs értelme előbb a now/next
+           proxyt kérni, mert az is a teljes adásmenetet tölti le a háttérben.
+           Közvetlenül a kanonikus teljes tervet kérjük, az NTP-vel párhuzamosan;
+           csak az időegyeztetés után indítjuk az első képkockát. */
+        const hasCachedTodaySchedule = Boolean(weekSchedules[getSelectedDateKey(0)]?.length);
+        const initialClockSync = syncServerNtp().catch(() => {});
+        if (hasCachedTodaySchedule) {
+            viewerInitialized = true;
+            syncToCurrentWallClockTime();
+            initialClockSync.then(() => {
+                if (Math.abs(serverTimeOffsetMs) > 250) syncToCurrentWallClockTime();
+            });
+            /* A kisebb ablakos frissítés csak a már elindult lejátszás mellett fut. */
+            loadNowNext(true).catch(() => {});
+        } else {
+            viewerInitialized = false;
+            Promise.all([initialClockSync, loadCloudSchedule(true)]).then(([, loaded]) => {
+                viewerInitialized = true;
+                if (loaded) syncToCurrentWallClockTime();
+            }).catch(() => { viewerInitialized = true; });
+        }
         setTimeout(() => { fetchNewsAndWeather().catch(() => {}); pingViewer(); }, 15000);
 
         // Realtime szinkron: az overlay 1 mp-enkent figyeli a beallitasokat es
