@@ -1108,6 +1108,9 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     /* Rövid hangerő-átadás: a videók váltása nem okoz hirtelen hangugrást. */
     function performViewerAudioCrossfade(outDeck, inDeck, durationMs = 600) {
         cancelViewerAudioFade();
+        /* A korabban feloldott hangot a kovetkezo deck is orokolje;
+           stale autoplay-muted flag nem maradhat klipvaltas utan. */
+        if (c1AudioUnlocked && !c1UserMuted) { c1AutoplayBlocked = false; inDeck.__c1AutoplayMuted = false; }
         const inTarget = deckTargetVolume(inDeck);
         const steps = document.body.classList.contains('c1-eco') || document.body.classList.contains('eco-lite-mode') ? 9 : 12;
         const stepMs = Math.max(20, Math.round(durationMs / steps));
@@ -1180,6 +1183,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         /* preloadOnly eseten is betoltjuk a kovetkezo forrast az inaktiv deckre,
            de nem hivunk play()-t: nincs masodik aktiv dekoder/hang. */
         streamUrl = String(streamUrl);
+        if (preloadOnly && /\.m3u8?(?:[?#]|$)/i.test(streamUrl)) { c1WarmNextSource(streamUrl); return; }
 
         if (deck._c1SourceUrl === streamUrl && deck._c1SourceState !== 'error') {
             deck.preload = 'auto';
@@ -2004,6 +2008,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             incomingDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || incomingDeck.__c1AutoplayMuted);
             currentDeck.classList.add('active');
             currentDeck.classList.remove('fading-out','incoming-top');
+            currentDeck.classList.add('fading-out');
             incomingDeck.classList.remove('fading-out');
             incomingDeck.classList.add('active','incoming-top');
             activeDeckName = incomingDeckName;
@@ -2036,6 +2041,8 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             incomingDeck.style.removeProperty('transition');
             incomingDeck.classList.add('active');
             incomingDeck.classList.remove('incoming-top','fading-out');
+            currentDeck.classList.remove('active','incoming-top','fading-out');
+            try { currentDeck.pause(); currentDeck.volume = 0; currentDeck.muted = true; purgeDeck(currentDeck); } catch(e) {}
         };
         const softResetIncoming = () => {
             purgeDeck(incomingDeck);
