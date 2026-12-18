@@ -1543,7 +1543,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                 state.current.classList.add('active');
                 state.current.classList.remove('fading-out','incoming-top');
                 activeDeckName = state.previousDeckName;
-                try { state.current.muted = Boolean(c1UserMuted || c1AutoplayBlocked || state.current.__c1AutoplayMuted); state.current.volume = deckTargetVolume(state.current); } catch(e) {}
+                try { state.current.muted = Boolean(c1UserMuted || c1AutoplayBlocked || state.current.__c1AutoplayMuted || !c1CanUnmuteAudio()); state.current.volume = deckTargetVolume(state.current); } catch(e) {}
             }
             if (state.incoming !== state.current) purgeDeck(state.incoming);
         } catch(e) {}
@@ -2086,7 +2086,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             if (newClip && newClip.isStallFiller) newClip.__c1FillerStartedAt = Date.now();
             lastFailedClipIndex = -1;
             incomingDeck.volume = 0;
-            incomingDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || incomingDeck.__c1AutoplayMuted);
+            incomingDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || incomingDeck.__c1AutoplayMuted || !c1CanUnmuteAudio());
             currentDeck.classList.add('active');
             currentDeck.classList.remove('fading-out','incoming-top');
             currentDeck.classList.add('fading-out');
@@ -2133,7 +2133,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         const softResetIncoming = () => {
             purgeDeck(incomingDeck);
             prepareDeckSource(incomingDeck, nextSrc, Boolean(newClip.isLiveStream), true);
-            incomingDeck.volume = 0; incomingDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || incomingDeck.__c1AutoplayMuted);
+            incomingDeck.volume = 0; incomingDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || incomingDeck.__c1AutoplayMuted || !c1CanUnmuteAudio());
             playMediaSource(incomingDeck, nextSrc, Boolean(newClip.isLiveStream) ? 0 : joinOffsetSec,
                 Boolean(newClip.isLiveStream), false, !newClip.isLiveStream && !newClip.isSpecialLink);
         };
