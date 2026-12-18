@@ -1110,7 +1110,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         cancelViewerAudioFade();
         /* A korabban feloldott hangot a kovetkezo deck is orokolje;
            stale autoplay-muted flag nem maradhat klipvaltas utan. */
-        if (c1AudioUnlocked && !c1UserMuted) { c1AutoplayBlocked = false; inDeck.__c1AutoplayMuted = false; }
+        if (c1AudioUnlocked && !c1UserMuted) { c1AutoplayBlocked = false; inDeck.__c1AutoplayMuted = false; if (unmuteBanner) unmuteBanner.style.display = 'none'; }
         const inTarget = deckTargetVolume(inDeck);
         const outStart = outDeck && outDeck !== inDeck && !outDeck.muted ? outDeck.volume : 0;
         const steps = document.body.classList.contains('c1-eco') || document.body.classList.contains('eco-lite-mode') ? 9 : 12;
@@ -1329,8 +1329,8 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
             const tokenAtPlay = deck.__c1PlayToken = (deck.__c1PlayToken || 0) + 1;
             c1SafePlay(deck,
                 () => deck.__c1PlayToken === tokenAtPlay && deck._c1SourceUrl === streamUrl,
-                () => { deck.__c1PlayErrorAt = Date.now(); if (deck === getActiveDeck() && unmuteBanner) unmuteBanner.style.display = 'flex'; c1TransitionTick(); },
-                () => { if (deck.muted && !c1UserMuted) { c1AutoplayBlocked = true; if (unmuteBanner) unmuteBanner.style.display = 'flex'; } else if (!c1UserMuted) { c1AudioUnlocked = true; c1AutoplayBlocked = false; if (unmuteBanner) unmuteBanner.style.display = 'none'; } });
+                () => { deck.__c1PlayErrorAt = Date.now(); if (deck === getActiveDeck() && !c1AudioUnlocked && unmuteBanner) unmuteBanner.style.display = 'flex'; c1TransitionTick(); },
+                () => { /* Az inaktiv deck elokesziteskor szandekosan nemitott: ez nem autoplay-blokk. */ if (deck !== getActiveDeck()) return; if (deck.muted && !c1UserMuted && !c1AudioUnlocked) { c1AutoplayBlocked = true; if (unmuteBanner) unmuteBanner.style.display = 'flex'; } else if (!c1UserMuted) { c1AudioUnlocked = true; c1AutoplayBlocked = false; if (unmuteBanner) unmuteBanner.style.display = 'none'; } });
         };
 
         /* Belepes/refresh fekete kep javitasa: ugyanaz a forras betoltes
