@@ -36,10 +36,10 @@ h2{margin:0 0 12px}.row{display:grid;grid-template-columns:76px 1fr;gap:10px;pad
 00:10 Éjszaka<br>06:05 Reggel<br>08:05 80-asok 8-kor<br>09:05 90-esek 9-kor<br>10:05 Cherry1 Mix<br>12:05 Délután<br>17:05 🇹🇷 Turkish Cherry<br>18:05 Hungary<br>20:05 80-asok 8-kor<br>21:05 90-esek 9-kor<br>22:05 2000 után<br>23:05 RockCseresznye<br><b>Óránként :00–:05 Hírek</b></div></div>
 <div class="card" style="margin-top:16px"><h2>Adásvezérlő</h2><p id="voiceStatus">Hang: böngésző magyar hang keresése…</p><p id="engine">R2 szegmens • manifest kliphatárok • nincs aznapi ismétlés • LRU random</p></div>
 </aside></main></div>
-<audio id="audio" preload="auto"></audio><audio id="newsAudio" preload="auto" loop src="https://kepbenoszlop.androjid21.workers.dev/api/radio/stream?filename=cherry1_news_bg.mp4"></audio>
+<audio id="audio" preload="auto"></audio><audio id="voiceAudio" preload="auto"></audio><audio id="newsAudio" preload="auto" loop src="https://kepbenoszlop.androjid21.workers.dev/api/radio/stream?filename=cherry1_news_bg.mp4"></audio>
 <script>
 'use strict';
-const $=id=>document.getElementById(id),audio=$('audio'),newsAudio=$('newsAudio');
+const $=id=>document.getElementById(id),audio=$('audio'),newsAudio=$('newsAudio'),voiceAudio=$('voiceAudio');
 const R2='https://cherry1-blocks.tkpflix.workers.dev',PROXY='https://cherry1-now-next.androjid21-2c2.workers.dev';
 let spokenNews='',spokenSpot='',serverOffset=0,master=.8,muted=false,userOn=false,mode='',segKey='',manifest=null,segStart=0,news=null,lastClip='',lastMode='';
 const pad=n=>String(n).padStart(2,'0'),nowMs=()=>Date.now()+serverOffset;
@@ -47,7 +47,7 @@ function parts(ms){const p={};new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/
 function epoch(date,h,m){const g=Date.parse(`${date}T${pad(h)}:${pad(m)}:00Z`),p=parts(g),shown=Date.parse(`${p.date}T${pad(p.h)}:${pad(p.m)}:${pad(p.s)}Z`);return g-(shown-g)}
 function fmt(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+':'+pad(s%60)}
 function split(t){const i=String(t||'').indexOf(' - ');return i>0?[t.slice(0,i),t.slice(i+3)]:['CHERRY1',t||'']}
-function applyVol(){audio.volume=muted?0:master;newsAudio.volume=muted?0:master*.32;audio.muted=muted||!userOn;newsAudio.muted=muted||!userOn}
+function applyVol(){audio.volume=muted?0:master;newsAudio.volume=muted?0:master*.18;voiceAudio.volume=muted?0:master;voiceAudio.muted=muted||!userOn;audio.muted=muted||!userOn;newsAudio.muted=muted||!userOn}
 function jingle(){if(!userOn||muted)return;try{const C=new(window.AudioContext||window.webkitAudioContext)(),g=C.createGain();g.gain.value=master*.18;g.connect(C.destination);[523,659,784,1046].forEach((f,i)=>{const o=C.createOscillator();o.type='triangle';o.frequency.value=f;o.connect(g);o.start(C.currentTime+i*.13);o.stop(C.currentTime+i*.13+.18)})}catch(e){}}
 
 function pickVoice(gender){const vs=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>/^hu/i.test(v.lang));if(!vs.length)return null;
@@ -92,7 +92,7 @@ async function tick(){const ms=nowMs(),p=parts(ms);$('clock').textContent=`${pad
  if(isNews){audio.pause();applyVol();newsAudio.play().catch(()=>{});
   const elapsed=p.m*60+p.s,stories=(news&&news.stories)||[],i=stories.length?Math.min(stories.length-1,Math.floor(elapsed/(newsLen/Math.max(1,stories.length)))):0,s=stories[i];
   if(s){$('newsMeta').textContent=(s.categoryLabel||'HÍREK')+' • '+s.source;$('newsTitle').textContent=s.title;$('newsText').textContent=s.description||''}
-  const nk=p.date+'-'+p.h+'-'+i;if(s&&spokenNews!==nk){spokenNews=nk;speak((i===0?'Cherry1 Rádió hírek. ':'')+s.title+'. '+(s.description||''),'female')}
+  const nk=p.date+'-'+p.h;if(spokenNews!==nk){spokenNews=nk;voiceAudio.src=`${R2}/blocks/radio/news/${p.date}_${pad(p.h)}.mp3`;voiceAudio.load();voiceAudio.onloadedmetadata=()=>{try{voiceAudio.currentTime=Math.min(elapsed,voiceAudio.duration-1)}catch(e){}voiceAudio.play().catch(()=>{})};voiceAudio.onerror=()=>{if(s)speak('Cherry1 Rádió hírek. '+s.title+'. '+(s.description||''),'female')};$('voiceStatus').textContent='Hang: Piper Anna • női hírolvasó'}
   $('newsClock').textContent=p.h===0?'Éjféli összefoglaló':'Friss hírek';$('newsFill').style.width=(elapsed/newsLen*100)+'%';$('newsPos').textContent=fmt(elapsed)+' / '+fmt(newsLen);
   $('status').textContent='Hírek • falióra szinkron';return}
  newsAudio.pause();await loadSegment(p);seekExact();applyVol();audio.play().catch(()=>{});
@@ -100,7 +100,7 @@ async function tick(){const ms=nowMs(),p=parts(ms);$('clock').textContent=`${pad
   if(c){const a=split(c.title);$('artist').textContent=a[0]+(c.year?' • '+c.year:'');$('title').textContent=a[1];
    const d=(c.card_end_sec||c.output_end_sec)-c.output_start_sec,pos=t-c.output_start_sec;$('fill').style.width=Math.min(100,pos/d*100)+'%';$('pos').textContent=fmt(pos);$('dur').textContent=fmt(d);
    if(lastClip!==c.title){lastClip=c.title;renderList()}}
-  const sk=p.date+'-'+p.h;if(spokenSpot!==sk&&(p.m<6||userOn&&!spokenSpot)){spokenSpot=sk;speak('Cherry1 Rádió. A zene otthona.','male')}
+  const sk=p.date+'-'+p.h;if(spokenSpot!==sk&&(p.m<6||userOn&&!spokenSpot)){spokenSpot=sk;voiceAudio.src=R2+'/blocks/radio/spot-imre.mp3';voiceAudio.currentTime=0;voiceAudio.play().catch(()=>speak('Cherry1 Rádió. A zene otthona.','male'));$('voiceStatus').textContent='Hang: Piper Imre • férfi spot • Piper Anna • női hírolvasó'}
   $('block').textContent=(manifest.segment&&manifest.segment.block)||'Cherry1 Rádió';renderList();
   const drift=Math.abs(audio.currentTime-t);$('status').textContent='Falióra szinkron • eltérés '+drift.toFixed(1)+' mp'}
 }
