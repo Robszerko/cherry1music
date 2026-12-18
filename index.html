@@ -565,7 +565,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
 <div class="tv-viewport-container" id="player-main-container">
     <div class="tv-screen-wrapper" id="tv-screen-container">
         <!-- Hangfeloldó szalag autonóm blokkoláskor -->
-        <div class="unmute-overlay-banner" id="unmute-banner" onclick="handleUserUnmuteClick()">
+        <div class="unmute-overlay-banner" id="unmute-banner" onclick="handleUserUnmuteClick(event)">
             <span>🔊 KATTINTS A HANG BEKAPCSOLÁSÁHOZ!</span>
         </div>
 
@@ -710,8 +710,8 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
 
         <!-- 🎛️ AUTOMATIKUSAN ELTŰNŐ VEZÉRLŐK (3 MP INAKTIVITÁS UTÁN) -->
         <div class="tv-osd-controls-overlay" id="tv-osd-controls">
-            <button class="btn-ctrl" onclick="toggleMuteState()" id="btn-mute-toggle">🔊 Némítás</button>
-            <input type="range" style="width:80px; accent-color:var(--cherry-red); cursor:pointer;" min="0" max="1" step="0.05" value="0.9" oninput="setTvVolume(this.value)">
+            <button class="btn-ctrl" onclick="toggleMuteState(event)" id="btn-mute-toggle">🔊 Némítás</button>
+            <input type="range" style="width:80px; accent-color:var(--cherry-red); cursor:pointer;" min="0" max="1" step="0.05" value="0.9" oninput="setTvVolume(this.value,event)">
             <button class="btn-ctrl" onclick="toggleCustomFullscreen()">⛶ Teljes Képernyő</button>
         </div>
     </div>
@@ -760,7 +760,19 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
     let c1UserMuted = false;
     window.__c1MasterVolume = masterVolume; window.__c1UserMuted = false; window.__c1AutoplayBlocked = false;
     let c1AudioUnlocked = false;
+    let c1AutoplayAllowed = false;
+    let c1TrustedAudioGesture = false;
     let c1AutoplayBlocked = false;
+    function c1HasBrowserActivation() {
+        try {
+            const ua = navigator.userActivation;
+            if (ua && typeof ua.hasBeenActive === 'boolean') return ua.hasBeenActive || Boolean(ua.isActive) || c1TrustedAudioGesture;
+        } catch(e) {}
+        return c1TrustedAudioGesture;
+    }
+    function c1CanUnmuteAudio() {
+        return !c1UserMuted && (c1AutoplayAllowed || (c1AudioUnlocked && c1HasBrowserActivation()));
+    }
     let playbackSessionId = 0;
     let playbackScheduleDateKey = '';
     let audioFadeInterval = null;
@@ -1095,7 +1107,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         if ((deck === deckA || deck === deckB) && deck !== getActiveDeck()) {
             deck.muted = true; deck.volume = 0; return;
         }
-        deck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || deck.__c1AutoplayMuted);
+        deck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || deck.__c1AutoplayMuted || !c1CanUnmuteAudio());
         deck.volume = (targetVol === null ? deckTargetVolume(deck) : targetVol);
     }
 
@@ -1111,7 +1123,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         cancelViewerAudioFade();
         /* A korabban feloldott hangot a kovetkezo deck is orokolje;
            stale autoplay-muted flag nem maradhat klipvaltas utan. */
-        if (c1AudioUnlocked && !c1UserMuted) { c1AutoplayBlocked = false; inDeck.__c1AutoplayMuted = false; if (unmuteBanner) unmuteBanner.style.display = 'none'; }
+        if (c1CanUnmuteAudio()) { c1AutoplayBlocked = false; inDeck.__c1AutoplayMuted = false; if (unmuteBanner) unmuteBanner.style.display = 'none'; }
         const inTarget = deckTargetVolume(inDeck);
         const outStart = outDeck && outDeck !== inDeck && !outDeck.muted ? outDeck.volume : 0;
         const steps = document.body.classList.contains('c1-eco') || document.body.classList.contains('eco-lite-mode') ? 9 : 12;
@@ -1120,19 +1132,19 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         /* 20261217l: egy decknel outDeck===inDeck; a regi fade a vegen
            ugyanazt az elemet nemitotta. Csak felfele fade, muted csak
            felhasznaloi nemitas/autoplay-blokk eseten. */
-        inDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || inDeck.__c1AutoplayMuted);
+        inDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || inDeck.__c1AutoplayMuted || !c1CanUnmuteAudio());
         inDeck.volume = 0;
         audioFadeInterval = setInterval(() => {
             if (inDeck !== getActiveDeck()) { cancelViewerAudioFade(); return; }
             step++;
             const p = Math.min(1, step / steps);
-            inDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || inDeck.__c1AutoplayMuted);
+            inDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || inDeck.__c1AutoplayMuted || !c1CanUnmuteAudio());
             inDeck.volume = inTarget * Math.sin(p * Math.PI / 2);
             if (outDeck && outDeck !== inDeck) outDeck.volume = outStart * Math.cos(p * Math.PI / 2);
             if (step >= steps) {
                 cancelViewerAudioFade();
                 if (outDeck && outDeck !== inDeck) { outDeck.volume = 0; outDeck.muted = true; }
-                inDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || inDeck.__c1AutoplayMuted);
+                inDeck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || inDeck.__c1AutoplayMuted || !c1CanUnmuteAudio());
                 inDeck.volume = inTarget;
             }
         }, stepMs);
@@ -1331,7 +1343,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             c1SafePlay(deck,
                 () => deck.__c1PlayToken === tokenAtPlay && deck._c1SourceUrl === streamUrl,
                 () => { deck.__c1PlayErrorAt = Date.now(); if (deck === getActiveDeck() && !c1AudioUnlocked && unmuteBanner) unmuteBanner.style.display = 'flex'; c1TransitionTick(); },
-                () => { /* Az inaktiv deck elokesziteskor szandekosan nemitott: ez nem autoplay-blokk. */ if (deck !== getActiveDeck()) return; if (deck.muted && !c1UserMuted && !c1AudioUnlocked) { c1AutoplayBlocked = true; if (unmuteBanner) unmuteBanner.style.display = 'flex'; } else if (!c1UserMuted) { c1AudioUnlocked = true; c1AutoplayBlocked = false; if (unmuteBanner) unmuteBanner.style.display = 'none'; } });
+                () => { /* Az inaktiv deck elokesziteskor szandekosan nemitott: ez nem autoplay-blokk. */ if (deck !== getActiveDeck()) return; if (deck.muted && !c1UserMuted && !c1CanUnmuteAudio()) { c1AutoplayBlocked = true; if (unmuteBanner) unmuteBanner.style.display = 'flex'; } else if (!c1UserMuted && !deck.muted) { c1AutoplayAllowed = true; c1AutoplayBlocked = false; if (unmuteBanner) unmuteBanner.style.display = 'none'; } });
         };
 
         /* Belepes/refresh fekete kep javitasa: ugyanaz a forras betoltes
@@ -3144,17 +3156,18 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         try {
             var deck = (typeof getActiveVideoElement === 'function') ? getActiveVideoElement()
                      : (typeof getActiveDeck === 'function' ? getActiveDeck() : null);
-            if (deck) { deck.volume = deckTargetVolume(deck); deck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || deck.__c1AutoplayMuted); }
+            if (deck) { deck.volume = deckTargetVolume(deck); deck.muted = Boolean(c1UserMuted || c1AutoplayBlocked || deck.__c1AutoplayMuted || !c1CanUnmuteAudio()); }
         } catch(e) {}
         try { if (typeof c1NewsAudioApplyVolumes === 'function') c1NewsAudioApplyVolumes(); } catch(e) {}
         try { if (window.__c1SpotMasterGain) window.__c1SpotMasterGain.gain.value =
             (c1UserMuted || c1AutoplayBlocked) ? 0 : masterVolume; } catch(e) {}
     }
-    function setTvVolume(v) {
+    function setTvVolume(v, ev) {
+        if (ev && ev.isTrusted) { c1TrustedAudioGesture = true; c1AudioUnlocked = true; c1AutoplayAllowed = true; }
         cancelViewerAudioFade();
         masterVolume = Math.max(0, Math.min(1, parseFloat(v) || 0));
         c1UserMuted = !(masterVolume > 0);
-        if (masterVolume > 0) { c1AudioUnlocked = true; c1AutoplayBlocked = false; try { deckA.__c1AutoplayMuted = false; deckB.__c1AutoplayMuted = false; } catch(e) {} }
+        if (masterVolume > 0 && c1HasBrowserActivation()) { c1AudioUnlocked = true; c1AutoplayAllowed = true; c1AutoplayBlocked = false; try { deckA.__c1AutoplayMuted = false; deckB.__c1AutoplayMuted = false; } catch(e) {} }
         c1ApplyMasterVolumeAll();
         const inactiveDeck = getInactiveDeck();
         const activeDeck = getActiveDeck();
@@ -3163,12 +3176,13 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         if (btn) btn.textContent = masterVolume === 0 ? "🔇 Néma" : "🔊 Némítás";
     }
 
-    function toggleMuteState() {
+    function toggleMuteState(ev) {
+        if (ev && ev.isTrusted) c1TrustedAudioGesture = true;
         cancelViewerAudioFade();
         const cur = getActiveDeck();
         const isMuted = !c1UserMuted;
         c1UserMuted = isMuted;
-        if (!isMuted) { c1AudioUnlocked = true; c1AutoplayBlocked = false; try { cur.__c1AutoplayMuted = false; } catch(e) {} cur.volume = deckTargetVolume(cur); }
+        if (!isMuted && c1HasBrowserActivation()) { c1AudioUnlocked = true; c1AutoplayAllowed = true; c1AutoplayBlocked = false; try { cur.__c1AutoplayMuted = false; } catch(e) {} cur.volume = deckTargetVolume(cur); }
         cur.muted = isMuted;
         c1ApplyMasterVolumeAll();
         const btn = document.getElementById('btn-mute-toggle');
@@ -3207,8 +3221,13 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             if (deck.paused) c1SafePlay(deck, () => deck === getActiveDeck(), () => c1TransitionTick());
         } catch(e) {}
     }
-    function handleUserUnmuteClick() {
-        c1UserMuted = false; c1AudioUnlocked = true; c1AutoplayBlocked = false; try { deckA.__c1AutoplayMuted = false; } catch(e) {}
+    function handleUserUnmuteClick(ev) {
+        if (ev && ev.isTrusted) c1TrustedAudioGesture = true;
+        c1UserMuted = false;
+        c1AudioUnlocked = c1HasBrowserActivation();
+        c1AutoplayAllowed = c1AudioUnlocked;
+        c1AutoplayBlocked = !c1AutoplayAllowed;
+        try { getActiveDeck().__c1AutoplayMuted = false; } catch(e) {}
         ensureDeckAudio(getActiveDeck());
         c1ApplyMasterVolumeAll();
         c1ClickResync();
@@ -3216,14 +3235,19 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         if (unmuteBanner) unmuteBanner.style.display = 'none';
     }
 
-    document.addEventListener('pointerdown', () => {
-        if (c1UserMuted) return;
+    function c1HandleTrustedAudioGesture(ev) {
+        if (!ev || !ev.isTrusted || c1UserMuted) return;
+        c1TrustedAudioGesture = true;
         const wasBlocked = c1AutoplayBlocked || !c1AudioUnlocked;
-        c1AudioUnlocked = true; c1AutoplayBlocked = false; try { deckA.__c1AutoplayMuted = false; } catch(e) {}
-        ensureDeckAudio(deckA);
+        c1AudioUnlocked = true; c1AutoplayAllowed = true; c1AutoplayBlocked = false;
+        const activeDeck = getActiveDeck();
+        try { if (activeDeck) activeDeck.__c1AutoplayMuted = false; } catch(e) {}
+        ensureDeckAudio(activeDeck);
         if (unmuteBanner) unmuteBanner.style.display = 'none';
         if (wasBlocked) c1ClickResync();
-    }, { passive: true });
+    }
+    document.addEventListener('pointerdown', c1HandleTrustedAudioGesture, { passive: true });
+    document.addEventListener('keydown', c1HandleTrustedAudioGesture, { passive: true });
     function toggleCustomFullscreen() {
         const el = tvScreenContainer;
         if (!document.fullscreenElement && !document.webkitFullscreenElement) {
@@ -3532,7 +3556,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         c1NowNextTimer = setTimeout(() => { c1NowNextTimer = null; loadNowNext(); }, refreshIn);
         return true;
     }
-    async function loadNowNext(force) {
+    async function loadNowNext(force, suppressFullFallback = false) {
         if (c1NowNextInFlight) return false;
         c1NowNextInFlight = true;
         try {
@@ -3551,7 +3575,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             c1NowNextTimer = setTimeout(() => { c1NowNextTimer = null; loadNowNext(); }, d);
             /* Az elso now/next hiba utan azonnal inditsuk el a teljes
                adasmenet biztonsagi tartalekat; ne varjunk 3 sikertelen korre. */
-            if (!c1NowNextFallbackDone &&
+            if (!suppressFullFallback && !c1NowNextFallbackDone &&
                 !(weekSchedules[getSelectedDateKey(0)] || []).length) {
                 c1NowNextFallbackDone = true;
                 loadCloudSchedule(true).catch(() => {});
@@ -3772,11 +3796,10 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         buildClockTicks();
         attachDeckTimeMonitor(deckA);
 
-        /* Gyors indulás: ha van helyi cache, azonnal abból indulunk.
-           Cache nélküli hideg indulásnál nincs értelme előbb a now/next
-           proxyt kérni, mert az is a teljes adásmenetet tölti le a háttérben.
-           Közvetlenül a kanonikus teljes tervet kérjük, az NTP-vel párhuzamosan;
-           csak az időegyeztetés után indítjuk az első képkockát. */
+        /* Gyors indulás: helyi cache-ből indulunk, cache nélkül pedig először
+           a kis now/next ablakot kérjük. A Cloudflare proxy a teljes tervet
+           szerveroldali cache-ből állítja össze, de a TV csak ~13 szükséges
+           sort tölt le. A nagy napi menetrend csak tartalék, ha a proxy hibázik. */
         const hasCachedTodaySchedule = Boolean(weekSchedules[getSelectedDateKey(0)]?.length);
         const initialClockSync = syncServerNtp().catch(() => {});
         if (hasCachedTodaySchedule) {
@@ -3789,9 +3812,15 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             loadNowNext(true).catch(() => {});
         } else {
             viewerInitialized = false;
-            Promise.all([initialClockSync, loadCloudSchedule(true)]).then(([, loaded]) => {
+            const initialScheduleLoad = loadNowNext(true, true).then(async ok => {
+                if (ok) return true;
+                if (c1NowNextTimer) { clearTimeout(c1NowNextTimer); c1NowNextTimer = null; }
+                return await loadCloudSchedule(true);
+            });
+            Promise.all([initialClockSync, initialScheduleLoad]).then(([, loaded]) => {
                 viewerInitialized = true;
                 if (loaded) syncToCurrentWallClockTime();
+                else if (window.__c1BootStatus) window.__c1BootStatus('🍒 Az adásmenet nem érhető el – várakozás a következő kapcsolatra…');
             }).catch(() => { viewerInitialized = true; });
         }
         setTimeout(() => { fetchNewsAndWeather().catch(() => {}); pingViewer(); }, 15000);
