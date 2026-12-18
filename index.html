@@ -571,6 +571,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
 
         <div class="c1-hold-layer" aria-hidden="true"></div>
         <video id="tv-video-deck-a" class="tv-video-deck active" playsinline preload="auto"></video>
+        <video id="tv-video-deck-b" class="tv-video-deck" playsinline preload="auto"></video>
         <video id="tv-news-bg-video" class="tv-news-bg-video" playsinline loop preload="none"></video>
 
         <!-- 🎬 STINGER ÁTTŰNÉS -->
@@ -829,7 +830,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     let crawlerTimer = null;
 
     const deckA = document.getElementById('tv-video-deck-a');
-    const deckB = deckA; /* 20261217l: egy deck, nincs masodik dekoder */
+    const deckB = document.getElementById('tv-video-deck-b'); /* B deck: kovetkezo klip elotoltese */
     const newsBgVideo = document.getElementById('tv-news-bg-video');
     const tvScreenContainer = document.getElementById('tv-screen-container');
     const tvBroadcastStinger = document.getElementById('tv-broadcast-stinger');
@@ -969,7 +970,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         return { artist: cleaned.trim(), title: "" };
     }
 
-    function getActiveDeck() { return deckA; }
+    function getActiveDeck() { return activeDeckName === 'B' ? deckB : deckA; }
     /* 🔊 HANGKIEGYENLÍTÉS (loudness normalizálás, gerjedés nélkül)
        Lánc: deck -> lassú AGC gain -> kompresszor -> limiter -> master.
        Nincs visszacsatolás (nincs mikrofon, a gráf egyirányú), a gain
@@ -998,7 +999,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
                 c1MasterGain = c1AudioCtx.createGain();
                 c1MasterGain.gain.value = 1;
                 comp.connect(limiter); limiter.connect(c1MasterGain); c1MasterGain.connect(c1AudioCtx.destination);
-                [deckA].forEach(deck => {
+                [deckA, deckB].forEach(deck => {
                     if (!deck || c1DeckNodes.has(deck)) return;
                     try {
                         const src = c1AudioCtx.createMediaElementSource(deck);
@@ -1054,7 +1055,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     window.addEventListener('pointerdown', initAudioNormalization, { passive: true });
     window.addEventListener('keydown', initAudioNormalization);
 
-    function getInactiveDeck() { return deckA; }
+    function getInactiveDeck() { return activeDeckName === 'B' ? deckA : deckB; }
 
     /* Hangkiegyenlites elore mert hangerovel: minden kliphez tartozhat
        loudnessGain (vagy loudnessLufs) ertek, amit offline merunk.
@@ -1176,7 +1177,8 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
      */
     function prepareDeckSource(deck, streamUrl, isLive = false, preloadOnly = false) {
         if (!deck || !streamUrl) return;
-        if (preloadOnly) { c1WarmNextSource(String(streamUrl)); return; } /* egy deck: nincs elodekodolas */
+        /* preloadOnly eseten is betoltjuk a kovetkezo forrast az inaktiv deckre,
+           de nem hivunk play()-t: nincs masodik aktiv dekoder/hang. */
         streamUrl = String(streamUrl);
 
         if (deck._c1SourceUrl === streamUrl && deck._c1SourceState !== 'error') {
@@ -1621,7 +1623,8 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         const nextClip = schedule[(currentClipIndex + 1) % schedule.length];
         if (!nextClip || nextClip.isNews || nextClip.isSpecialLink || nextClip.isLiveStream) return;
         c1WarmNextSource((nextClip.url || BACKUP_STREAM));
-        c1SetPreloadState('empty');
+        prepareDeckSource(getInactiveDeck(), (nextClip.url || BACKUP_STREAM), Boolean(nextClip.isLiveStream), true);
+        c1SetPreloadState(getInactiveDeck().readyState >= 2 ? 'ready' : 'loading');
     }
 
     function attachDeckTimeMonitor(deck) {
@@ -1877,7 +1880,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         const currentDeck = getActiveDeck();
         const incomingDeck = getInactiveDeck();
         const previousDeckName = activeDeckName;
-        const incomingDeckName = 'A'; activeDeckName = 'A';
+        const incomingDeckName = activeDeckName === 'A' ? 'B' : 'A';
 
         let nextIdx = (customTargetIndex !== -1) ? customTargetIndex : ((currentClipIndex + 1) % schedule.length);
         let newClip = schedule[nextIdx];
@@ -3057,7 +3060,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
         cancelViewerAudioFade();
         masterVolume = Math.max(0, Math.min(1, parseFloat(v) || 0));
         c1UserMuted = !(masterVolume > 0);
-        if (masterVolume > 0) { c1AudioUnlocked = true; c1AutoplayBlocked = false; try { deckA.__c1AutoplayMuted = false; } catch(e) {} }
+        if (masterVolume > 0) { c1AudioUnlocked = true; c1AutoplayBlocked = false; try { deckA.__c1AutoplayMuted = false; deckB.__c1AutoplayMuted = false; } catch(e) {} }
         c1ApplyMasterVolumeAll();
         const inactiveDeck = getInactiveDeck();
         const activeDeck = getActiveDeck();
@@ -3112,7 +3115,7 @@ if(Date.now()-last>90000){sessionStorage.setItem('c1-boot-reload',String(Date.no
     }
     function handleUserUnmuteClick() {
         c1UserMuted = false; c1AudioUnlocked = true; c1AutoplayBlocked = false; try { deckA.__c1AutoplayMuted = false; } catch(e) {}
-        ensureDeckAudio(deckA);
+        ensureDeckAudio(getActiveDeck());
         c1ApplyMasterVolumeAll();
         c1ClickResync();
         getActiveDeck().play().catch(()=>{});
