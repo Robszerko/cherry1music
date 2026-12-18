@@ -564,11 +564,6 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
 
 <div class="tv-viewport-container" id="player-main-container">
     <div class="tv-screen-wrapper" id="tv-screen-container">
-        <!-- Hangfeloldó szalag autonóm blokkoláskor -->
-        <div class="unmute-overlay-banner" id="unmute-banner" onclick="handleUserUnmuteClick(event)">
-            <span>🔊 KATTINTS A HANG BEKAPCSOLÁSÁHOZ!</span>
-        </div>
-
         <div class="c1-hold-layer" aria-hidden="true"></div>
         <video id="tv-video-deck-a" class="tv-video-deck active" playsinline preload="auto"></video>
         <video id="tv-video-deck-b" class="tv-video-deck" playsinline preload="auto"></video>
@@ -729,7 +724,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
     </div>
 </div>
 
-<script src="playback-engine-v2.js?v=20261218a"></script>
+<script src="playback-engine-v2.js?v=20261218b"></script>
 <script>
     const WORKER_URL = "https://kepbenoszlop.androjid21.workers.dev";
     const NOW_NEXT_URL = "https://cherry1-now-next.androjid21-2c2.workers.dev/api/radio/now-next";
@@ -3919,7 +3914,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                         return true;
                     },
                     getVolume: () => deckTargetVolume(deckA),
-                    getMuted: () => Boolean(c1UserMuted || c1AutoplayBlocked || deckA.__c1AutoplayMuted || !c1CanUnmuteAudio()),
+                    getMuted: () => Boolean(c1UserMuted || c1AutoplayBlocked || deckA.__c1AutoplayMuted),
                     isBroadcasting: () => {
                         try { return typeof isTvBroadcasting === 'undefined' ? true : Boolean(isTvBroadcasting); }
                         catch (_) { return true; }
@@ -3953,10 +3948,11 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                         currentAgeRating = clip.rating || '12';
                         evaluateAgeRatingVisibility();
                         if (wmMainLogoBox) wmMainLogoBox.classList.toggle('is-live', Boolean(clip.isLiveStream));
-                        if (deckA.muted && !c1UserMuted && !c1CanUnmuteAudio()) {
+                        if (deckA.muted && !c1UserMuted) {
+                            // Browser autoplay restrictions may require a gesture. Keep playback
+                            // running muted, but do not show the old blocking "click for sound" banner.
                             c1AutoplayBlocked = true;
                             c1PublishMasterVolume();
-                            if (unmuteBanner) unmuteBanner.style.display = 'flex';
                         }
                     },
                     onTransitionFailed: (index, clip, reason, snapshot) => {
@@ -3984,7 +3980,8 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
                     onAutoplayBlocked: () => {
                         c1AutoplayBlocked = true;
                         c1PublishMasterVolume();
-                        if (unmuteBanner) unmuteBanner.style.display = 'flex';
+                        // Chrome may deny audible autoplay. Do not cover the picture with a prompt;
+                        // the first real pointer/key gesture anywhere on the page unlocks the sound.
                     },
                     onLog: (message, level) => {
                         if (level === 'error') console.error('[CHERRY1 V2]', message);
