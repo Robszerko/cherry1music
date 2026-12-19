@@ -46,38 +46,40 @@ h2{margin:0 0 12px}.row{display:grid;grid-template-columns:76px 1fr;gap:10px;pad
 .short-news-row small{display:block;color:#ffc7d1;margin-top:.15vh;font-size:clamp(10px,1.3vh,15px)}
 .short-news-row.current{background:#e5092f;color:#fff;border-left:5px solid #ffd166}
 .short-news-row.current small{color:#ffe3e9}
-@media(min-width:900px) and (min-height:560px){
+@media(min-width:900px) and (min-height:560px), (display-mode:fullscreen){
  html,body{height:100%;overflow:hidden}
- .wrap{max-width:none;height:100vh;padding:1.1vh 1.4vw;display:flex;flex-direction:column}
- .top{flex:none;gap:2vw}.logo{font-size:clamp(28px,4.6vh,52px)}.tv-logo{width:clamp(48px,7.2vh,82px)}
- .sub{font-size:clamp(13px,1.9vh,21px);line-height:1.25;max-width:62vw}
- .clock{font-size:clamp(24px,4.2vh,46px);line-height:1}.date,.status{font-size:clamp(12px,1.8vh,19px);text-align:right}
- .grid{flex:1;min-height:0;grid-template-columns:minmax(0,1.55fr) minmax(340px,.95fr);gap:1vw;margin-top:1vh}
- .grid>section,.grid>aside{display:flex;flex-direction:column;gap:1vh;min-height:0}
- .card{padding:1.4vh 1.1vw;border-radius:16px}
+ .wrap{max-width:none;height:100dvh;container-type:size;padding:8px 18px;display:flex;flex-direction:column}
+ .top{flex:none;gap:2cqw}.logo{font-size:clamp(28px,4.6cqh,52px)}.tv-logo{width:clamp(48px,7.2cqh,82px)}
+ .sub{font-size:clamp(13px,1.9cqh,21px);line-height:1.25;max-width:62cqw}
+ .clock{font-size:clamp(24px,4.2cqh,46px);line-height:1}.date,.status{font-size:clamp(12px,1.8cqh,19px);text-align:right}
+ .grid{flex:1;min-height:0;grid-template-columns:minmax(0,1.55fr) minmax(340px,.95fr);gap:1cqw;margin-top:1cqh}
+ .grid>section,.grid>aside{display:flex;flex-direction:column;gap:1cqh;min-height:0}
+ .card{padding:1.4cqh 1.1cqw;border-radius:16px}
  #musicCard,#newsCard{flex:none}
- .now{grid-template-columns:14.5vh 1fr;gap:1.4vw;margin-top:.8vh}.cover-wrap{width:14.5vh}.cover-fallback{width:9vh}
- .artist{font-size:clamp(24px,4.3vh,48px);line-height:1.08}.title{font-size:clamp(19px,3.2vh,36px);line-height:1.15}
- .bar{margin:1vh 0 .5vh;height:.9vh}.times{font-size:clamp(13px,1.9vh,20px)}
- #playerCard{position:static;flex:none;margin:0;padding:1vh 1.1vw;box-shadow:none}
- .controls{gap:.6vw;flex-wrap:nowrap}.controls button{padding:.9vh .8vw;font-size:clamp(13px,1.85vh,20px);white-space:nowrap}.controls .player-state{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fs{font-size:clamp(18px,3vh,28px);line-height:1;padding:1vh 1.4vw}@media(max-width:1400px){#fs .fs-label{display:none}}
- .controls label{white-space:nowrap;font-size:clamp(13px,1.9vh,20px)}input[type=range]{width:7vw}
+ .now{grid-template-columns:14.5cqh 1fr;gap:1.4cqw;margin-top:.8cqh}.cover-wrap{width:14.5cqh}.cover-fallback{width:9cqh}
+ .artist{font-size:clamp(24px,4.3cqh,48px);line-height:1.08}.title{font-size:clamp(19px,3.2cqh,36px);line-height:1.15}
+ .bar{margin:1cqh 0 .5cqh;height:.9cqh}.times{font-size:clamp(13px,1.9cqh,20px)}
+ #playerCard{position:static;flex:none;margin:0;padding:1cqh 1.1cqw;box-shadow:none}
+ .controls{gap:.6cqw;flex-wrap:nowrap}.controls button{padding:.9cqh .8cqw;font-size:clamp(13px,1.85cqh,20px);white-space:nowrap}.controls .player-state{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fs{font-size:clamp(18px,3cqh,28px);line-height:1;padding:1cqh 1.4cqw}@media(max-width:1400px){#fs .fs-label{display:none}}
+ .controls label{white-space:nowrap;font-size:clamp(13px,1.9cqh,20px)}input[type=range]{width:7cqw}
  #rundownCard{flex:1;min-height:0;overflow:hidden;margin:0!important}
- h2{font-size:clamp(19px,2.8vh,31px);margin-bottom:.7vh}
- .rundown-head,.rundown-row{grid-template-columns:8.2vw 1fr 5.6vw;padding:.3vh .6vw;font-size:clamp(12px,1.55vh,17px);line-height:1.15}
- .rundown-row small{display:inline;margin-left:.5vw;font-size:clamp(11px,1.42vh,16px)}
- #rundownTitle{font-size:clamp(17px,2.5vh,28px)}
+ h2{font-size:clamp(19px,2.8cqh,31px);margin-bottom:.7cqh}
+ .rundown-head,.rundown-row{grid-template-columns:8.2cqw 1fr 5.6cqw;padding:.3cqh .6cqw;font-size:clamp(12px,1.55cqh,17px);line-height:1.15}
+ .rundown-row small{display:inline;margin-left:.5cqw;font-size:clamp(11px,1.42cqh,16px)}
+ #rundownTitle{font-size:clamp(17px,2.5cqh,28px)}
  #infoCard{flex:1.7;min-height:0;overflow:hidden}
  #scheduleCard{flex:.82;min-height:0;overflow:hidden;margin:0!important}
- #engineCard{flex:none;margin:0!important;padding:1vh 1.1vw}
- #engineCard h2{display:none}#engineCard p{margin:.2vh 0;font-size:clamp(11px,1.55vh,17px);color:#ffc7d1}
- .sched{columns:2;column-gap:1vw;line-height:1.25}
- .sched-row{padding:.3vh .55vw;font-size:clamp(11px,1.55vh,17px);break-inside:avoid}
- .news-layout{grid-template-columns:minmax(220px,38%) 1fr;gap:1.2vw;margin-top:1vh}
- .news-image{max-height:31vh}.news h3{font-size:clamp(23px,3.8vh,42px);line-height:1.12;margin:.7vh 0}
- .news p{font-size:clamp(16px,2.35vh,26px);line-height:1.35;margin:.6vh 0}
- .meta{font-size:clamp(13px,1.9vh,21px)}
+ #engineCard{flex:none;margin:0!important;padding:1cqh 1.1cqw}
+ #engineCard h2{display:none}#engineCard p{margin:.2cqh 0;font-size:clamp(11px,1.55cqh,17px);color:#ffc7d1}
+ .sched{columns:2;column-gap:1cqw;line-height:1.25}
+ .sched-row{padding:.3cqh .55cqw;font-size:clamp(11px,1.55cqh,17px);break-inside:avoid}
+ .news-layout{grid-template-columns:minmax(220px,38%) 1fr;gap:1.2cqw;margin-top:1cqh}
+ .news-image{max-height:31cqh}.news h3{font-size:clamp(23px,3.8cqh,42px);line-height:1.12;margin:.7cqh 0}
+ .news p{font-size:clamp(16px,2.35cqh,26px);line-height:1.35;margin:.6cqh 0}
+ .meta{font-size:clamp(13px,1.9cqh,21px)}
 }
+body.fs-fit{overflow:hidden;background:#16040a}
+body.fs-fit .wrap{position:fixed;left:50%;top:50%;width:1280px;height:720px;max-width:none;margin:0;transform:translate(-50%,-50%) scale(var(--fs-scale,1));transform-origin:center center}
 </style></head><body><div class="wrap">
 <header class="top"><div><div class="logo" id="logo" title="Hangteszt: 5 gyors kattintás"><svg class="tv-logo" role="img" aria-label="CHERRY1" viewBox="0 0 100 122"><defs><radialGradient id="c1CherryO202" cx="34%" cy="26%" r="92%"><stop offset="0%" stop-color="#fff0f3"/><stop offset="14%" stop-color="#ff8fa5"/><stop offset="38%" stop-color="#f43f5e"/><stop offset="68%" stop-color="#dc123c"/><stop offset="100%" stop-color="#7f0d27"/></radialGradient><linearGradient id="c1LeafO202" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#15803d"/><stop offset="55%" stop-color="#22c55e"/><stop offset="100%" stop-color="#bbf7d0"/></linearGradient><linearGradient id="c1StemO202" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#166534"/><stop offset="100%" stop-color="#65a30d"/></linearGradient></defs><path d="M50 42 C51 30 57 19 70 11" fill="none" stroke="url(#c1StemO202)" stroke-width="5" stroke-linecap="round"/><path d="M50 42 C51 30 57 19 70 11" fill="none" stroke="#bef264" stroke-width="1.5" stroke-linecap="round" opacity=".9"/><path d="M69 12 C76 3 89 1 96 6 C94 16 82 21 69 12 Z" fill="url(#c1LeafO202)" stroke="#14532d" stroke-width="1"/><path d="M71 12 C78 8 86 6 93 6" fill="none" stroke="#ecfccb" stroke-width="1.4" stroke-linecap="round"/><path d="M80 16 C84 13 88 11 92 10" fill="none" stroke="#dcfce7" stroke-width="1.1" stroke-linecap="round" opacity=".8"/><path d="M50 92 C33 92 21 80 21 64 C21 50 31 40 42 41 C46.5 41.4 48.8 43.6 50 46.5 C51.2 43.6 53.5 41.4 58 41 C69 40 79 50 79 64 C79 80 67 92 50 92 Z" fill="url(#c1CherryO202)" stroke="#881337" stroke-width="1.3"/><path d="M28 77 C34 85 42 88.5 51 88.5" fill="none" stroke="#fecdd3" stroke-width="2.2" stroke-linecap="round" opacity=".75"/><path d="M42 53 L42 73 Q42 76 45 74.5 L62 65 Q65 63.5 62 61.5 L45 51.5 Q42 50 42 53 Z" fill="#ffffff" opacity=".94"/><ellipse cx="37" cy="50" rx="6.5" ry="3.6" fill="#fff" opacity=".9" transform="rotate(-30 37 50)"/><circle cx="65" cy="49" r="2.2" fill="#fff" opacity=".8"/><path d="M18 52 A16 16 0 0 0 18 74" fill="none" stroke="#fda4af" stroke-width="2.4" stroke-linecap="round" opacity=".65"/><path d="M12 47 A22 22 0 0 0 12 79" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity=".45"/><path d="M82 52 A16 16 0 0 1 82 74" fill="none" stroke="#fda4af" stroke-width="2.4" stroke-linecap="round" opacity=".65"/><path d="M88 47 A22 22 0 0 1 88 79" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity=".45"/><text x="51" y="114" text-anchor="middle" font-family="'Outfit',sans-serif" font-size="17.5" font-weight="900" letter-spacing="2.1" fill="#ffffff" stroke="rgba(0,0,0,.55)" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round">CHERRY<tspan fill="#ff2e63">1</tspan></text></svg><span>RÁDIÓ</span></div><div class="sub">Zenei rádió a legnagyobb slágerekkel múltból és jelenből. Óránként friss hírek, közlekedés, időjárás-jelentés.</div></div>
 <div><div class="clock" id="clock">--:--:--</div><div class="date" id="date"></div><div class="status" id="status">Szinkronizálás…</div></div></header>
@@ -395,12 +397,16 @@ $('vol').oninput=e=>{master=e.target.value/100;applyVol()};
 $('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Hang vissza':'Némítás';applyVol()};
 const fsBtn=$('fs');
 function fsElement(){return document.fullscreenElement||document.webkitFullscreenElement||null}
-function syncFsBtn(){const on=!!fsElement();fsBtn.setAttribute('aria-pressed',on?'true':'false');fsBtn.title=on?'Kilépés a teljes képernyőből':'Teljes képernyő';fsBtn.querySelector('.fs-label').textContent=on?'Kilépés':'Teljes képernyő'}
+function fitFs(){const on=!!fsElement();document.body.classList.toggle('fs-fit',on);
+ if(on){const sc=Math.min(innerWidth/1280,innerHeight/720);document.body.style.setProperty('--fs-scale',String(sc))}
+ else document.body.style.removeProperty('--fs-scale')}
+function syncFsBtn(){fitFs();const on=!!fsElement();fsBtn.setAttribute('aria-pressed',on?'true':'false');fsBtn.title=on?'Kilépés a teljes képernyőből':'Teljes képernyő';fsBtn.querySelector('.fs-label').textContent=on?'Kilépés':'Teljes képernyő'}
 if(!document.fullscreenEnabled&&!document.webkitFullscreenEnabled)fsBtn.style.display='none';
-fsBtn.onclick=async()=>{try{if(fsElement()){if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen()}else{const el=document.documentElement;if(el.requestFullscreen)await el.requestFullscreen();else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen()}}catch(e){}syncFsBtn()};
-document.addEventListener('fullscreenchange',syncFsBtn);document.addEventListener('webkitfullscreenchange',syncFsBtn);syncFsBtn();
+fsBtn.onclick=async()=>{try{if(fsElement()){if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen()}else{const el=document.documentElement;if(el.requestFullscreen){try{await el.requestFullscreen({navigationUI:'hide'})}catch(e){await el.requestFullscreen()}}else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen()}}catch(e){}syncFsBtn()};
+document.addEventListener('fullscreenchange',syncFsBtn);document.addEventListener('webkitfullscreenchange',syncFsBtn);
+addEventListener('resize',fitFs);addEventListener('orientationchange',()=>setTimeout(fitFs,60));syncFsBtn();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncServer();seekExact();tick()}});
 try{applySeasonalTheme(localStorage.getItem('c1-seasonal-theme')||'alap')}catch(e){}
 loadShortNews(true);syncServer().then(()=>{tick();setInterval(tick,250);setInterval(syncServer,60000);setInterval(()=>loadShortNews(true),600000);setInterval(()=>{const p=parts(nowMs());if(p.m>=58)loadNews()},30000)});
-window.__cherryRadio={syncFsBtn,tick,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,startSpot,finishSpot,startTest,endTest,applySeasonalTheme,loadSeasonalTheme,isChristmasSpotDate,spotUrlFor,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,spotActive,spotKind,testActive,testUntil,musicFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,nextHostManifest,hostActive,hostDuck,sessionShift,infoMode,seasonalTheme}}};
+window.__cherryRadio={syncFsBtn,fitFs,tick,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,startSpot,finishSpot,startTest,endTest,applySeasonalTheme,loadSeasonalTheme,isChristmasSpotDate,spotUrlFor,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,spotActive,spotKind,testActive,testUntil,musicFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,nextHostManifest,hostActive,hostDuck,sessionShift,infoMode,seasonalTheme}}};
 </script></body></html>
