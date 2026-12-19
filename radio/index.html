@@ -10,7 +10,7 @@
 .now{display:grid;grid-template-columns:190px 1fr;gap:20px;align-items:center;margin-top:18px}.cover-wrap{position:relative;width:190px;aspect-ratio:1;background:#16040a;border-radius:16px;overflow:hidden;display:grid;place-items:center}.cover-fallback{width:112px;height:auto}.cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}.cover.show{display:block}.artist{font-size:clamp(22px,4vw,40px);font-weight:900}.title{font-size:clamp(18px,3vw,30px);color:#ffe3e9}
 .bar{height:10px;background:#4a1020;border-radius:99px;overflow:hidden;margin:18px 0 8px}.fill{height:100%;background:#ff2445;width:0}
 .times{display:flex;justify-content:space-between;color:#ffc7d1}button{background:#e5092f;color:#fff;border:0;border-radius:999px;padding:14px 24px;font-size:18px;font-weight:900;cursor:pointer}
-.controls{display:flex;align-items:center;gap:14px;margin-top:18px;flex-wrap:wrap}input[type=range]{width:180px;accent-color:#ff2445}
+.controls{display:flex;align-items:center;gap:14px;margin-top:18px;flex-wrap:wrap}input[type=range]{width:180px;accent-color:#ff2445}button:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
 h2{margin:0 0 12px}.row{display:grid;grid-template-columns:76px 1fr;gap:10px;padding:9px 0;border-top:1px solid #4a1020}.row small{display:block;color:#ffc7d1}
 .onair{color:#ffd166;font-weight:900}.news{display:none}.news.show{display:block}.news h3{font-size:clamp(22px,3.5vw,36px);margin:12px 0}.news p{font-size:18px;line-height:1.45;color:#ffe3e9}
 #musicCard{transition:background .6s ease,border-color .6s ease;background:linear-gradient(135deg,#2a0712,#4a1020)}
@@ -60,8 +60,8 @@ h2{margin:0 0 12px}.row{display:grid;grid-template-columns:76px 1fr;gap:10px;pad
  .artist{font-size:clamp(24px,4.3vh,48px);line-height:1.08}.title{font-size:clamp(19px,3.2vh,36px);line-height:1.15}
  .bar{margin:1vh 0 .5vh;height:.9vh}.times{font-size:clamp(13px,1.9vh,20px)}
  #playerCard{position:static;flex:none;margin:0;padding:1vh 1.1vw;box-shadow:none}
- .controls{gap:1vw;flex-wrap:nowrap}.controls button{padding:1vh 1.2vw;font-size:clamp(14px,2vh,21px);white-space:nowrap}
- .controls label{white-space:nowrap;font-size:clamp(13px,1.9vh,20px)}input[type=range]{width:9vw}
+ .controls{gap:.6vw;flex-wrap:nowrap}.controls button{padding:.9vh .8vw;font-size:clamp(13px,1.85vh,20px);white-space:nowrap}.controls .player-state{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fs{font-size:clamp(18px,3vh,28px);line-height:1;padding:1vh 1.4vw}@media(max-width:1400px){#fs .fs-label{display:none}}
+ .controls label{white-space:nowrap;font-size:clamp(13px,1.9vh,20px)}input[type=range]{width:7vw}
  #rundownCard{flex:1;min-height:0;overflow:hidden;margin:0!important}
  h2{font-size:clamp(19px,2.8vh,31px);margin-bottom:.7vh}
  .rundown-head,.rundown-row{grid-template-columns:8.2vw 1fr 5.6vw;padding:.3vh .6vw;font-size:clamp(12px,1.55vh,17px);line-height:1.15}
@@ -92,7 +92,7 @@ h2{margin:0 0 12px}.row{display:grid;grid-template-columns:76px 1fr;gap:10px;pad
 <div class="news-layout"><img class="news-image" id="newsImage" alt="A hírhez tartozó kép" decoding="async" referrerpolicy="no-referrer"><div><div class="meta" id="newsMeta">Friss hírek</div><h3 id="newsTitle">Hírek betöltése…</h3><p id="newsText"></p><p class="meta" id="weather"></p></div></div>
 <div class="bar"><div class="fill" id="newsFill"></div></div><div class="times"><span id="newsPos"></span><span>Következő zenei blokk :05-kor</span></div></div>
 
-<div class="card" id="playerCard"><div class="controls"><span class="player-state" id="playerState">● Adás szinkronizálása…</span><button id="play">▶ Hang bekapcsolása</button><label>Hangerő <input id="vol" type="range" min="0" max="100" value="80"></label><button id="mute">Némítás</button></div></div>
+<div class="card" id="playerCard"><div class="controls"><span class="player-state" id="playerState">● Adás szinkronizálása…</span><button id="play">▶ Hang bekapcsolása</button><label>Hangerő <input id="vol" type="range" min="0" max="100" value="80"></label><button id="mute">Némítás</button><button id="fs" type="button" aria-pressed="false" aria-label="Teljes képernyő" title="Teljes képernyő">⛶ <span class="fs-label">Teljes képernyő</span></button></div></div>
 
 <div class="card" id="rundownCard" style="margin-top:16px"><h2 id="rundownTitle">Adásmenet • következő félóra</h2><div id="rundown"></div></div>
 </section><aside>
@@ -393,8 +393,14 @@ $('logo').onclick=()=>{const t=Date.now();logoClicks=logoClicks.filter(x=>t-x<20
 $('play').onclick=async()=>{userOn=true;$('play').textContent='● Adás szól';await syncServer();seekExact();applyVol();tick()};
 $('vol').oninput=e=>{master=e.target.value/100;applyVol()};
 $('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Hang vissza':'Némítás';applyVol()};
+const fsBtn=$('fs');
+function fsElement(){return document.fullscreenElement||document.webkitFullscreenElement||null}
+function syncFsBtn(){const on=!!fsElement();fsBtn.setAttribute('aria-pressed',on?'true':'false');fsBtn.title=on?'Kilépés a teljes képernyőből':'Teljes képernyő';fsBtn.querySelector('.fs-label').textContent=on?'Kilépés':'Teljes képernyő'}
+if(!document.fullscreenEnabled&&!document.webkitFullscreenEnabled)fsBtn.style.display='none';
+fsBtn.onclick=async()=>{try{if(fsElement()){if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen()}else{const el=document.documentElement;if(el.requestFullscreen)await el.requestFullscreen();else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen()}}catch(e){}syncFsBtn()};
+document.addEventListener('fullscreenchange',syncFsBtn);document.addEventListener('webkitfullscreenchange',syncFsBtn);syncFsBtn();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncServer();seekExact();tick()}});
 try{applySeasonalTheme(localStorage.getItem('c1-seasonal-theme')||'alap')}catch(e){}
 loadShortNews(true);syncServer().then(()=>{tick();setInterval(tick,250);setInterval(syncServer,60000);setInterval(()=>loadShortNews(true),600000);setInterval(()=>{const p=parts(nowMs());if(p.m>=58)loadNews()},30000)});
-window.__cherryRadio={tick,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,startSpot,finishSpot,startTest,endTest,applySeasonalTheme,loadSeasonalTheme,isChristmasSpotDate,spotUrlFor,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,spotActive,spotKind,testActive,testUntil,musicFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,nextHostManifest,hostActive,hostDuck,sessionShift,infoMode,seasonalTheme}}};
+window.__cherryRadio={syncFsBtn,tick,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,startSpot,finishSpot,startTest,endTest,applySeasonalTheme,loadSeasonalTheme,isChristmasSpotDate,spotUrlFor,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,spotActive,spotKind,testActive,testUntil,musicFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,nextHostManifest,hostActive,hostDuck,sessionShift,infoMode,seasonalTheme}}};
 </script></body></html>
