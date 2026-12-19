@@ -108,7 +108,7 @@ body.fs-fit .wrap{position:fixed;left:50%;top:50%;width:1280px;height:720px;max-
 const $=id=>document.getElementById(id),audio=$('audio'),newsAudio=$('newsAudio'),voiceAudio=$('voiceAudio'),spotAudio=$('spotAudio'),hostAudio=$('hostAudio');
 const R2='https://cherry1-blocks.tkpflix.workers.dev',PROXY='https://cherry1-now-next.androjid21-2c2.workers.dev';
 const SPOT_SEC=10,SPOT_URL=R2+'/blocks/radio/spot-imre-v2.mp3',CHRISTMAS_SPOT_URL=R2+'/blocks/radio/spot-imre-karacsony.mp3',SETTINGS_URL='https://kepbenoszlop.androjid21.workers.dev/api/radio/settings';
-let spokenNews='',spokenSpot='',serverOffset=0,master=.8,muted=false,userOn=false,mode='',segKey='',manifest=null,segStart=0,segPlayStart=0,news=null,lastClip='',lastMode='',spotActive=false,spotEndsAt=0,spotTimer=0,introSpotDone=false,spotPrepared=false,spotKind='',musicFade=1,newsFade=1,testActive=false,testUntil=0,testStarted=0,logoClicks=[],newsManifest=null,newsManifestKey='',newsManifestAt=0,cityWeather=[],cityWeatherAt=0,infoMode='',shortNews=[],shortNewsAt=0,shortNewsUpdated='',hostManifest=null,hostManifestKey='',hostActive=false,hostPlayingKey='',hostDuck=1,sessionShift=0,nextManifest=null,nextSegKey='',nextPlayStart=0,nextLoading='',nextHostManifest=null,seasonalTheme='alap';
+let spokenNews='',spokenSpot='',serverOffset=0,master=.8,muted=false,userOn=false,mode='',segKey='',manifest=null,segStart=0,segPlayStart=0,news=null,lastClip='',lastMode='',spotActive=false,spotEndsAt=0,spotTimer=0,introSpotDone=false,spotPrepared=false,spotKind='',musicFade=1,newsFade=1,testActive=false,testUntil=0,testStarted=0,logoClicks=[],newsManifest=null,newsManifestKey='',newsManifestAt=0,cityWeather=[],cityWeatherAt=0,infoMode='',shortNews=[],shortNewsAt=0,shortNewsUpdated='',hostManifest=null,hostManifestKey='',hostActive=false,hostPlayingKey='',hostDuck=1,sessionShift=0,resumeFadeStart=0,hostWasFinal=false,hostWasSkip=0,nextManifest=null,nextSegKey='',nextPlayStart=0,nextLoading='',nextHostManifest=null,seasonalTheme='alap';
 const pad=n=>String(n).padStart(2,'0'),nowMs=()=>Date.now()+serverOffset;
 const esc=x=>String(x||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function parts(ms){const p={};new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Budapest',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms)).forEach(x=>p[x.type]=x.value);return{date:`${p.year}-${p.month}-${p.day}`,h:+p.hour,m:+p.minute,s:+p.second}}
@@ -211,17 +211,22 @@ async function fallback(){try{const d=await(await fetch(PROXY+'/api/radio/now-ne
 async function loadHostManifest(key){if(hostManifestKey===key)return;hostManifestKey=key;hostManifest=null;
  try{const r=await fetch(`${R2}/blocks/radio/host/${key}.json`,{cache:'no-store'});if(r.ok)hostManifest=await r.json()}catch(e){}}
 function hostItems(){return ((hostManifest&&hostManifest.items)||[]).slice().sort((a,b)=>a.at_sec-b.at_sec)}
-function hostWallStart(item){let acc=0;for(const x of hostItems()){if(x.at_sec<item.at_sec)acc+=x.duration}return item.at_sec+acc}
-function wallTimeForMusic(t){let acc=0;for(const x of hostItems()){if(x.at_sec<=t)acc+=x.duration}return segPlayStart+(t+acc+sessionShift)*1000}
+function hostSkip(x){return x.skip_sec||0}
+function hostWallStart(item){let acc=0;for(const x of hostItems()){if(x.at_sec<item.at_sec)acc+=x.duration-hostSkip(x)}return item.at_sec+acc}
+function wallTimeForMusic(t){let acc=0;for(const x of hostItems()){if(x.at_sec<=t)acc+=x.duration-(t>=x.at_sec+hostSkip(x)?hostSkip(x):0)}return segPlayStart+(t+acc+sessionShift)*1000}
 function hostNow(){const e=(nowMs()-segPlayStart)/1000-sessionShift;for(const x of hostItems()){const ws=hostWallStart(x);
   if(e>=ws&&e<ws+x.duration)return{item:x,offset:e-ws,wallStart:ws}}return null}
 function updateHost(){
  const hn=hostNow(),item=hn&&hn.item;
  if(!item||!userOn||spotActive||testActive||mode!=='music'){
-  if(hostActive){hostActive=false;hostPlayingKey='';try{hostAudio.pause()}catch(e){}seekExact()}
+  if(hostActive){hostActive=false;hostPlayingKey='';try{hostAudio.pause()}catch(e){}
+   /* bejelentkezés után az előző dal vége ne hallatsszon: régi manifestnél
+      a segue alatt felúszik a zene, új manifestnél outro után tiszta dalrész jön */
+   if(!hostWasFinal&&!hostWasSkip&&mode==='music'&&!spotActive&&!testActive){resumeFadeStart=nowMs();musicFade=0}
+   seekExact()}
   hostDuck=1;applyVol();return hostActive}
  const key=hostManifestKey+'@'+item.at_sec,offset=hn.offset;
- hostActive=true;hostDuck=0;audio.pause();
+ hostActive=true;hostWasFinal=!!item.final;hostWasSkip=hostSkip(item);hostDuck=0;audio.pause();
  if(Math.abs(audio.currentTime-item.at_sec)>.35&&!audio.seeking)try{audio.currentTime=item.at_sec}catch(e){}
  if(hostPlayingKey!==key){hostPlayingKey=key;hostAudio.src=R2+'/blocks/'+item.url;hostAudio.load();
   hostAudio.onloadedmetadata=()=>{try{hostAudio.currentTime=offset}catch(e){}hostAudio.play().catch(()=>{})};
@@ -232,8 +237,8 @@ function updateHost(){
 function musicTarget(){let e=(nowMs()-segPlayStart)/1000-sessionShift,acc=0;
  for(const x of hostItems()){const ws=x.at_sec+acc;
   if(e<ws)return Math.max(0,e-acc);
-  if(e<ws+x.duration)return x.at_sec;
-  acc+=x.duration}
+  if(e<ws+x.duration)return x.at_sec+hostSkip(x);
+  acc+=x.duration-hostSkip(x)}
  return Math.max(0,e-acc)}
 function seekExact(){if(mode!=='music'||testActive)return;const target=musicTarget();if(target>=0&&Math.abs(audio.currentTime-target)>.35)try{audio.currentTime=target}catch(e){}audio.playbackRate=1}
 function spotWindow(ms,p){const start=epoch(p.date,p.h,p.h===0?10:5),offset=(ms-start)/1000;return offset>=0&&offset<SPOT_SEC?{key:p.date+'-'+p.h,offset,endsAt:start+SPOT_SEC*1000}:null}
@@ -339,10 +344,10 @@ function renderList(){
   const nh=((nextHostManifest&&nextHostManifest.items)||[]).slice().sort((a,b)=>a.at_sec-b.at_sec);
   const nMusicEnd=(nextHostManifest&&nextHostManifest.music_end_sec)||Infinity;
   if(nextManifest)(nextManifest.clips||[]).forEach(c=>{
-   let acc=0;for(const x of nh){if(x.at_sec<=c.output_start_sec)acc+=x.duration}
+   let acc=0;for(const x of nh){if(x.at_sec<=c.output_start_sec)acc+=x.duration-(c.output_start_sec>=x.at_sec+(x.skip_sec||0)?(x.skip_sec||0):0)}
    const wallMs=nextPlayStart+(c.output_start_sec+acc)*1000,end=c.card_end_sec||c.output_end_sec;
    if(c.output_start_sec<nMusicEnd&&wallMs<=horizonMs&&wallMs>now-60000)entries.push({kind:'clip',wallMs,start:c.output_start_sec,end,c,next:true})});
-  nh.forEach(x=>{let acc=0;for(const y of nh){if(y.at_sec<x.at_sec)acc+=y.duration}
+  nh.forEach(x=>{let acc=0;for(const y of nh){if(y.at_sec<x.at_sec)acc+=y.duration-(y.skip_sec||0)}
    const wallMs=nextPlayStart+(x.at_sec+acc)*1000;
    if(wallMs+x.duration*1000>now&&wallMs<=horizonMs)entries.push({kind:'host',wallMs,start:x.at_sec,x,next:true})});
  }
@@ -372,7 +377,7 @@ async function tick(){const ps=$('playerState');if(ps)ps.textContent='● '+$('s
  if(testActive){if(ms>=testUntil){endTest();return}const elapsed=(ms-testStarted)/1000;$('newsCard').classList.add('show');$('musicCard').style.display='none';
   $('newsClock').textContent='Hangteszt';$('newsMeta').textContent='Kétperces teszt hírolvasás • aktuális hang';  loadNewsManifest('test',p);const stories=(news&&news.stories)||[];showNewsSegment(currentNewsSegment(elapsed),stories[0]);renderInfoPanel();
   $('newsFill').style.width=(elapsed/120*100)+'%';$('newsPos').textContent=fmt(elapsed)+' / 2:00';$('status').textContent='Hangteszt • logó 5 kattintás';applyVol();return}
- const secToHour=3600-(p.m*60+p.s),nextH=(p.h+1)%24,newsNext=(nextH>=6||nextH===0)&&p.h>=5;musicFade=(newsNext&&secToHour<=8)?Math.max(0,secToHour/8):1;
+ const secToHour=3600-(p.m*60+p.s),nextH=(p.h+1)%24,newsNext=(nextH>=6||nextH===0)&&p.h>=5;musicFade=(newsNext&&secToHour<=8)?Math.max(0,secToHour/8):1;if(resumeFadeStart){const rx=(ms-resumeFadeStart)/4800;if(rx<1)musicFade=Math.min(musicFade,Math.pow(Math.max(0,rx),3));else resumeFadeStart=0}
  const newsLen=p.h===0?600:300,isNews=p.m*60+p.s<newsLen;mode=isNews?'news':'music';
  if(mode!==lastMode){lastMode=mode;if(isNews)jingle();if(window.speechSynthesis)speechSynthesis.cancel();if(isNews)loadNews();else loadSegment(p)}
  $('newsCard').classList.toggle('show',isNews);$('musicCard').style.display=isNews?'none':'block';
