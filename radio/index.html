@@ -100,7 +100,7 @@ body.fs-fit .wrap{position:fixed;left:50%;top:50%;width:1280px;height:720px;max-
 </section><aside>
 <div class="card" id="infoCard"><h2 id="infoTitle">Rövid hírek</h2><div id="infoPanel"><p>Legfrissebb hírek betöltése…</p></div><p class="meta" id="infoUpdated"></p></div>
 <div class="card" id="scheduleCard" style="margin-top:16px"><h2>Műsorrács</h2><div class="sched" id="schedule"></div></div>
-<div class="card" id="engineCard" style="margin-top:16px"><h2>Adásvezérlő</h2><p id="voiceStatus">Böngésző magyar hang keresése…</p><p id="engine">R2 szegmens • manifest kliphatárok • nincs aznapi ismétlés • LRU random</p></div>
+<div class="card" id="engineCard" style="margin-top:16px"><h2>Adásvezérlő</h2><p id="voiceStatus">Böngésző magyar hang keresése…</p><p id="engine">R2 hangszegmens AAC 256k • manifest kliphatárok • nincs aznapi ismétlés • LRU random</p></div>
 </aside></main></div>
 <audio id="audio" preload="auto"></audio><audio id="voiceAudio" preload="auto"></audio><audio id="hostAudio" preload="none"></audio><audio id="spotAudio" preload="auto" src="https://cherry1-blocks.tkpflix.workers.dev/blocks/radio/spot-imre-v2.mp3"></audio><audio id="newsAudio" preload="auto" loop src="https://kepbenoszlop.androjid21.workers.dev/api/radio/stream?filename=cherry1_news_bg.mp4"></audio>
 <script>
@@ -194,7 +194,14 @@ function segmentFor(p){
 }
 async function loadSegment(p){const seg=segmentFor(p);if(seg.key===segKey&&manifest)return;segKey=seg.key;segStart=seg.start;segPlayStart=seg.start+(p.h>=6?70000:(p.h===0&&p.m>=10?10000:0));
  try{const r=await fetch(`${R2}/manifest/${seg.key}.manifest.json`,{cache:'no-store'});if(!r.ok)throw 0;manifest=await r.json();
-  audio.src=`${R2}/blocks/${seg.key}.mp4`;audio.load();loadHostManifest(seg.key);$('engine').textContent='R2 szegmens • '+seg.key+' • manifest szinkron';
+  /* Radio: kulon audio-only M4A AAC 256k szegmens, azonos adasmenet/manifest.
+     Hianyzo hangszegmensnel a TV MP4 hangja a tartalek, falioras pozicioval. */
+  audio.onerror=()=>{if(audio.src.includes('/radio/audio/')){audio.onerror=null;
+   audio.src=`${R2}/blocks/${seg.key}.mp4`;audio.load();
+   audio.addEventListener('loadedmetadata',()=>{seekExact();
+    if(userOn&&mode==='music'&&!testActive&&!spotActive&&!hostActive)audio.play().catch(()=>{})},{once:true});
+   $('engine').textContent='R2 videószegmens tartalék • '+seg.key+' • manifest szinkron'}};
+  audio.src=`${R2}/blocks/radio/audio/${seg.key}.m4a`;audio.load();loadHostManifest(seg.key);$('engine').textContent='R2 hangszegmens AAC 256k • '+seg.key+' • manifest szinkron';
  }catch(e){manifest=null;fallback()}
 }
 async function fallback(){try{const d=await(await fetch(PROXY+'/api/radio/now-next',{cache:'no-store'})).json();audio.src=d.current.url;segStart=nowMs()-d.currentOffsetSec*1000;
@@ -408,5 +415,5 @@ addEventListener('resize',fitFs);addEventListener('orientationchange',()=>setTim
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncServer();seekExact();tick()}});
 try{applySeasonalTheme(localStorage.getItem('c1-seasonal-theme')||'alap')}catch(e){}
 loadShortNews(true);syncServer().then(()=>{tick();setInterval(tick,250);setInterval(syncServer,60000);setInterval(()=>loadShortNews(true),600000);setInterval(()=>{const p=parts(nowMs());if(p.m>=58)loadNews()},30000)});
-window.__cherryRadio={syncFsBtn,fitFs,tick,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,startSpot,finishSpot,startTest,endTest,applySeasonalTheme,loadSeasonalTheme,isChristmasSpotDate,spotUrlFor,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,spotActive,spotKind,testActive,testUntil,musicFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,nextHostManifest,hostActive,hostDuck,sessionShift,infoMode,seasonalTheme}}};
+window.__cherryRadio={syncFsBtn,fitFs,tick,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,startSpot,finishSpot,startTest,endTest,applySeasonalTheme,loadSeasonalTheme,isChristmasSpotDate,spotUrlFor,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,audioSrc:audio.src,spotActive,spotKind,testActive,testUntil,musicFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,nextHostManifest,hostActive,hostDuck,sessionShift,infoMode,seasonalTheme}}};
 </script></body></html>
