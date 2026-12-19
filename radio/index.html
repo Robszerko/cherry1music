@@ -106,7 +106,7 @@ h2{margin:0 0 12px}.row{display:grid;grid-template-columns:76px 1fr;gap:10px;pad
 const $=id=>document.getElementById(id),audio=$('audio'),newsAudio=$('newsAudio'),voiceAudio=$('voiceAudio'),spotAudio=$('spotAudio'),hostAudio=$('hostAudio');
 const R2='https://cherry1-blocks.tkpflix.workers.dev',PROXY='https://cherry1-now-next.androjid21-2c2.workers.dev';
 const SPOT_SEC=10,SPOT_URL=R2+'/blocks/radio/spot-imre-v2.mp3';
-let spokenNews='',spokenSpot='',serverOffset=0,master=.8,muted=false,userOn=false,mode='',segKey='',manifest=null,segStart=0,segPlayStart=0,news=null,lastClip='',lastMode='',spotActive=false,spotEndsAt=0,spotTimer=0,introSpotDone=false,spotPrepared=false,spotKind='',musicFade=1,newsFade=1,testActive=false,testUntil=0,testStarted=0,logoClicks=[],newsManifest=null,newsManifestKey='',newsManifestAt=0,cityWeather=[],cityWeatherAt=0,infoMode='',shortNews=[],shortNewsAt=0,shortNewsUpdated='',hostManifest=null,hostManifestKey='',hostActive=false,hostPlayingKey='',hostDuck=1,nextManifest=null,nextSegKey='',nextPlayStart=0,nextLoading='';
+let spokenNews='',spokenSpot='',serverOffset=0,master=.8,muted=false,userOn=false,mode='',segKey='',manifest=null,segStart=0,segPlayStart=0,news=null,lastClip='',lastMode='',spotActive=false,spotEndsAt=0,spotTimer=0,introSpotDone=false,spotPrepared=false,spotKind='',musicFade=1,newsFade=1,testActive=false,testUntil=0,testStarted=0,logoClicks=[],newsManifest=null,newsManifestKey='',newsManifestAt=0,cityWeather=[],cityWeatherAt=0,infoMode='',shortNews=[],shortNewsAt=0,shortNewsUpdated='',hostManifest=null,hostManifestKey='',hostActive=false,hostPlayingKey='',hostDuck=1,sessionShift=0,nextManifest=null,nextSegKey='',nextPlayStart=0,nextLoading='';
 const pad=n=>String(n).padStart(2,'0'),nowMs=()=>Date.now()+serverOffset;
 const esc=x=>String(x||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function parts(ms){const p={};new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Budapest',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms)).forEach(x=>p[x.type]=x.value);return{date:`${p.year}-${p.month}-${p.day}`,h:+p.hour,m:+p.minute,s:+p.second}}
@@ -183,8 +183,8 @@ async function loadHostManifest(key){if(hostManifestKey===key)return;hostManifes
  try{const r=await fetch(`${R2}/blocks/radio/host/${key}.json`,{cache:'no-store'});if(r.ok)hostManifest=await r.json()}catch(e){}}
 function hostItems(){return ((hostManifest&&hostManifest.items)||[]).slice().sort((a,b)=>a.at_sec-b.at_sec)}
 function hostWallStart(item){let acc=0;for(const x of hostItems()){if(x.at_sec<item.at_sec)acc+=x.duration}return item.at_sec+acc}
-function wallTimeForMusic(t){let acc=0;for(const x of hostItems()){if(x.at_sec<=t)acc+=x.duration}return segPlayStart+(t+acc)*1000}
-function hostNow(){const e=(nowMs()-segPlayStart)/1000;for(const x of hostItems()){const ws=hostWallStart(x);
+function wallTimeForMusic(t){let acc=0;for(const x of hostItems()){if(x.at_sec<=t)acc+=x.duration}return segPlayStart+(t+acc+sessionShift)*1000}
+function hostNow(){const e=(nowMs()-segPlayStart)/1000-sessionShift;for(const x of hostItems()){const ws=hostWallStart(x);
   if(e>=ws&&e<ws+x.duration)return{item:x,offset:e-ws,wallStart:ws}}return null}
 function updateHost(){
  const hn=hostNow(),item=hn&&hn.item;
@@ -200,7 +200,7 @@ function updateHost(){
  }else if(hostAudio.readyState>=1&&Math.abs(hostAudio.currentTime-offset)>.6){
   try{hostAudio.currentTime=offset}catch(e){}hostAudio.play().catch(()=>{})}
  applyVol()}
-function musicTarget(){let e=(nowMs()-segPlayStart)/1000,acc=0;
+function musicTarget(){let e=(nowMs()-segPlayStart)/1000-sessionShift,acc=0;
  for(const x of hostItems()){const ws=x.at_sec+acc;
   if(e<ws)return Math.max(0,e-acc);
   if(e<ws+x.duration)return x.at_sec;
@@ -209,7 +209,7 @@ function musicTarget(){let e=(nowMs()-segPlayStart)/1000,acc=0;
 function seekExact(){if(mode!=='music'||testActive)return;const target=musicTarget();if(target>=0&&Math.abs(audio.currentTime-target)>.35)try{audio.currentTime=target}catch(e){}audio.playbackRate=1}
 function spotWindow(ms,p){const start=epoch(p.date,p.h,p.h===0?10:5),offset=(ms-start)/1000;return offset>=0&&offset<SPOT_SEC?{key:p.date+'-'+p.h,offset,endsAt:start+SPOT_SEC*1000}:null}
 function finishSpot(){if(!spotActive)return;const scheduled=spotKind==='scheduled';spotActive=false;spotKind='';clearTimeout(spotTimer);try{spotAudio.pause()}catch(e){}if(window.speechSynthesis)speechSynthesis.cancel();musicFade=1;applyVol();
- const target=scheduled?0:musicTarget(),play=()=>{if(userOn&&mode==='music'&&!testActive)audio.play().catch(()=>{})};
+ let target=scheduled?0:musicTarget();if(!scheduled&&manifest&&manifest.clips){const c=manifest.clips.find(c=>target>=c.output_start_sec&&target<(c.card_end_sec||c.output_end_sec));if(c){sessionShift+=target-c.output_start_sec;target=c.output_start_sec}}const play=()=>{if(userOn&&mode==='music'&&!testActive)audio.play().catch(()=>{})};
  if(mode==='music'&&target>=0&&Math.abs(audio.currentTime-target)>.35){let done=false;const go=()=>{if(done)return;done=true;play()};audio.addEventListener('seeked',go,{once:true});try{audio.currentTime=target}catch(e){}setTimeout(go,1200)}
  else play()}
 function startSpot(offset,endsAt,key,kind){if(spotActive&&spokenSpot===key)return;spokenSpot=key;introSpotDone=true;spotPrepared=false;spotActive=true;spotKind=kind||'scheduled';spotEndsAt=endsAt;audio.pause();applyVol();
@@ -295,7 +295,7 @@ function renderList(){
  const hn=hostNow(),entries=[];
  clips.forEach(c=>{const end=c.card_end_sec||c.output_end_sec,wallMs=wallTimeForMusic(c.output_start_sec);
   if(end>t&&wallMs<=horizonMs)entries.push({kind:'clip',wallMs,start:c.output_start_sec,end,c})});
- hostItems().forEach(x=>{const wallMs=segPlayStart+hostWallStart(x)*1000;
+ hostItems().forEach(x=>{const wallMs=segPlayStart+(hostWallStart(x)+sessionShift)*1000;
   if(wallMs+x.duration*1000>now&&wallMs<=horizonMs)entries.push({kind:'host',wallMs,start:x.at_sec,x})});
  const lastEnd=clips.length?(clips[clips.length-1].card_end_sec||clips[clips.length-1].output_end_sec):0;
  if(wallTimeForMusic(lastEnd)<=horizonMs){
@@ -314,7 +314,7 @@ function renderList(){
   if(e.kind==='news'){const en=parts(e.wallMs+e.duration*1000);
    return `<div class="rundown-row"><div>${clock}<small>–${pad(en.h)}:${pad(en.m)}:${pad(en.s)}</small></div><div><b>📰 Friss hírek</b><small>utána spot, majd dal az elejéről</small></div><div>${fmt(e.duration)}<small>adásmenet</small></div></div>`}
   if(e.kind==='host'){const en=parts(e.wallMs+e.x.duration*1000),live=!!(hn&&hn.item===e.x);
-   return `<div class="rundown-row${live?' current':''}"><div class="${live?'onair':''}">${live?'● MOST':clock}<small>–${pad(en.h)}:${pad(en.m)}:${pad(en.s)}</small></div><div><b>🎙 Műsorvezetői bejelentkezés</b><small>${esc(e.x.artist)} után • utána ${esc(e.x.next_artist||'')} az elejéről</small></div><div>${fmt(e.x.duration)}<small>adásmenet</small></div></div>`}
+   return `<div class="rundown-row${live?' current':''}"><div class="${live?'onair':''}">${live?'● MOST':clock}<small>${clock}–${pad(en.h)}:${pad(en.m)}:${pad(en.s)}</small></div><div><b>🎙 Műsorvezetői bejelentkezés</b><small>${esc(e.x.artist)} után • utána ${esc(e.x.next_artist||'')} az első másodperctől</small></div><div>${live?fmt(hn.offset)+' / ':''}${fmt(e.x.duration)}<small>adásmenet</small></div></div>`}
   const c=e.c,pp=split(c.title),dur=e.end-c.output_start_sec;
   const live=!e.next&&!hn&&t>=c.output_start_sec&&t<e.end;
   const label=live?'● MOST':firstClip&&!hn?'KÖVETKEZIK':clock;
@@ -348,7 +348,7 @@ async function tick(){const ps=$('playerState');if(ps)ps.textContent='● '+$('s
  if(userOn&&sw&&spokenSpot!==sw.key)startSpot(sw.offset,sw.endsAt,sw.key,'scheduled');
  else if(userOn&&!sw&&!introSpotDone&&!spotActive){introSpotDone=true;startSpot(0,ms+SPOT_SEC*1000,'intro-'+ms,'intro')}
  if(spotActive&&ms>=spotEndsAt)finishSpot();
- if(spotActive){audio.pause();const remain=(spotEndsAt-ms)/1000,off=SPOT_SEC-remain,future=spotKind==='scheduled'?0:musicTarget()+remain;if(!spotPrepared&&audio.readyState>=2&&!audio.seeking&&Math.abs(audio.currentTime-future)>.35){spotPrepared=true;try{audio.currentTime=future}catch(e){}}if(spotAudio.readyState>=1&&Math.abs(spotAudio.currentTime-off)>.35)try{spotAudio.currentTime=off}catch(e){}applyVol()}
+ if(spotActive){audio.pause();const remain=(spotEndsAt-ms)/1000,off=SPOT_SEC-remain,future=spotKind==='scheduled'?0:(()=>{const t=musicTarget()+remain;const c=manifest&&manifest.clips&&manifest.clips.find(c=>t>=c.output_start_sec&&t<(c.card_end_sec||c.output_end_sec));return c?c.output_start_sec:t})();if(!spotPrepared&&audio.readyState>=2&&!audio.seeking&&Math.abs(audio.currentTime-future)>.35){spotPrepared=true;try{audio.currentTime=future}catch(e){}}if(spotAudio.readyState>=1&&Math.abs(spotAudio.currentTime-off)>.35)try{spotAudio.currentTime=off}catch(e){}applyVol()}
  else if(updateHost()){applyVol()}
  else{seekExact();applyVol();audio.play().catch(()=>{})}
  if(manifest){const t=musicTarget(),clips=manifest.clips||[],c=clips.find(c=>t>=c.output_start_sec&&t<(c.card_end_sec||c.output_end_sec))||clips[0];
@@ -364,5 +364,5 @@ $('vol').oninput=e=>{master=e.target.value/100;applyVol()};
 $('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'Hang vissza':'Némítás';applyVol()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncServer();seekExact();tick()}});
 loadShortNews(true);syncServer().then(()=>{tick();setInterval(tick,250);setInterval(syncServer,60000);setInterval(()=>loadShortNews(true),600000);setInterval(()=>{const p=parts(nowMs());if(p.m>=58)loadNews()},30000)});
-window.__cherryRadio={tick,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,finishSpot,startTest,endTest,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,spotActive,spotKind,testActive,testUntil,musicFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,hostActive,hostDuck,infoMode}}};
+window.__cherryRadio={tick,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,finishSpot,startTest,endTest,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,spotActive,spotKind,testActive,testUntil,musicFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,hostActive,hostDuck,sessionShift,infoMode}}};
 </script></body></html>
