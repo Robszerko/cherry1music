@@ -808,9 +808,9 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
 
 
     let currentAgeRating = "12";
-    let isRating24hMode = true;
-    let ratingStartTime = "00:00";
-    let ratingEndTime = "23:59";
+    let isRating24hMode = false; /*20261221b hivatalos korhatar-ablak 05:00-21:03*/
+    let ratingStartTime = "05:00";
+    let ratingEndTime = "21:03";
 
     let enableDaytimeNews = true;
     let enableMidnightNews = true; /* 20261217l: ejfeli napi osszefoglalo alapbol BE, studioban kikapcsolhato */
@@ -3218,13 +3218,10 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         if (nmhhNumberText) nmhhNumberText.innerHTML = c1ChildRating ? '<svg viewBox="0 0 100 100" style="width:78%;height:78%" aria-hidden="true"><circle cx="34" cy="38" r="7" fill="#58a618"/><circle cx="66" cy="38" r="7" fill="#58a618"/><path d="M26 58 Q50 84 74 58" fill="none" stroke="#58a618" stroke-width="9" stroke-linecap="round"/></svg>' : String(currentAgeRating || '12');
         if (nmhhRingBox) nmhhRingBox.className = c1ChildRating ? 'nmhh-ring ring-green' : (currentAgeRating === '18') ? 'nmhh-ring ring-red' : 'nmhh-ring ring-yellow';
 
-        if (isRating24hMode) {
-            ageRatingContainer.classList.add('rating-visible');
-            return;
-        }
+        /*20261221b: hivatalosan 05:00-21:03 kint, utana eltunik*/
         const now = getBudapestNow();
         const curHM = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-        const inside = (ratingStartTime <= ratingEndTime) ? (curHM >= ratingStartTime && curHM <= ratingEndTime) : (curHM >= ratingStartTime || curHM <= ratingEndTime);
+        const inside = (curHM >= "05:00" && curHM <= "21:03");
         if (inside) ageRatingContainer.classList.add('rating-visible');
         else ageRatingContainer.classList.remove('rating-visible');
     }
@@ -4843,7 +4840,8 @@ document.querySelectorAll('[data-seasonal-btn]').forEach(function(b){b.classList
         ring=document.getElementById('nmhh-ring-box'),box=document.getElementById('tv-age-rating-container');
     if(num)num.textContent=rating==='0'?'☺':rating;
     if(ring)ring.className='nmhh-ring '+(rating==='18'?'ring-red':(rating==='0'?'ring-green':'ring-yellow'));
-    if(box)box.classList.add('rating-visible');
+    /*20261221b R2: karika csak 05:00-21:03 (Budapest), kulonben le*/
+    if(box){var _hm='';try{_hm=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Budapest',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());}catch(e){var _d=new Date();_hm=String(_d.getHours()).padStart(2,'0')+':'+String(_d.getMinutes()).padStart(2,'0');}box.classList.toggle('rating-visible',rating!=='none'&&_hm>='05:00'&&_hm<='21:03');}
   }
 
   function startR2(){
