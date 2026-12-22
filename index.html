@@ -3900,7 +3900,13 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         const c1PlayerQuery = new URLSearchParams(location.search);
         const c1R2PilotRequested = c1PlayerQuery.get('r2pilot') === '1' || c1PlayerQuery.get('r2') === '1';
         const c1LegacyPlayerRequested = c1PlayerQuery.get('legacyPlayer') === '1';
-        if (!c1R2PilotRequested && !c1LegacyPlayerRequested && window.CHERRY1PlayerEngineV2) {
+        /* 20261222a: R2 alapertelmezetten aktiv es ugyanazt a deck-et
+           vezerli. V2 motor ilyenkor nem indulhat parhuzamosan, mert
+           klipvaltaskor Archive forrasra csereli az R2 szegmenst, majd
+           a ket motor egymast irja felul (Unable to play media /
+           ADASSZUNET). V2 csak ?r2=0 eseten aktiv. */
+        const c1R2DefaultEnabled = c1PlayerQuery.get('r2') !== '0';
+        if (!c1R2DefaultEnabled && !c1R2PilotRequested && !c1LegacyPlayerRequested && window.CHERRY1PlayerEngineV2) {
             try {
                 activeDeckName = 'A';
                 if (deckA) {
