@@ -108,7 +108,7 @@ body.fs-fit .wrap{position:fixed;left:50%;top:50%;width:1280px;height:720px;max-
 const $=id=>document.getElementById(id),audio=$('audio'),newsAudio=$('newsAudio'),voiceAudio=$('voiceAudio'),spotAudio=$('spotAudio'),hostAudio=$('hostAudio');
 const R2='https://cherry1-blocks.tkpflix.workers.dev',PROXY='https://cherry1-now-next.androjid21-2c2.workers.dev';
 const SPOT_SEC=10,SPOT_URL=R2+'/blocks/radio/spot-imre-v2.mp3',CHRISTMAS_SPOT_URL=R2+'/blocks/radio/spot-imre-karacsony.mp3',SETTINGS_URL='https://kepbenoszlop.androjid21.workers.dev/api/radio/settings';
-let spokenNews='',spokenSpot='',serverOffset=0,master=.8,muted=false,userOn=false,mode='',segKey='',manifest=null,segStart=0,segPlayStart=0,news=null,lastClip='',lastMode='',spotActive=false,spotEndsAt=0,spotTimer=0,introSpotDone=false,spotPrepared=false,spotKind='',musicFade=1,newsFade=1,testActive=false,testUntil=0,testStarted=0,logoClicks=[],newsManifest=null,newsManifestKey='',newsManifestAt=0,cityWeather=[],cityWeatherAt=0,infoMode='',shortNews=[],shortNewsAt=0,shortNewsUpdated='',hostManifest=null,hostManifestKey='',hostManifestAt=0,hostActive=false,hostPlayingKey='',hostDuck=1,hostFade=1,hostPhase='',sessionShift=0,resumeFadeStart=0,hostWasFinal=false,hostWasSkip=0,nextManifest=null,nextSegKey='',nextPlayStart=0,nextLoading='',nextHostManifest=null,seasonalTheme='alap',newsVoiceKey='',newsFallback=false,lastVoiceFix=0,nextAudioKey='';
+let spokenNews='',spokenSpot='',serverOffset=0,master=.8,muted=false,userOn=false,mode='',segKey='',manifest=null,segStart=0,segPlayStart=0,news=null,lastClip='',lastMode='',spotActive=false,spotEndsAt=0,spotTimer=0,introSpotDone=false,spotPrepared=false,spotKind='',musicFade=1,segueFade=1,newsFade=1,testActive=false,testUntil=0,testStarted=0,logoClicks=[],newsManifest=null,newsManifestKey='',newsManifestAt=0,cityWeather=[],cityWeatherAt=0,infoMode='',shortNews=[],shortNewsAt=0,shortNewsUpdated='',hostManifest=null,hostManifestKey='',hostManifestAt=0,hostActive=false,hostPlayingKey='',hostDuck=1,hostFade=1,hostPhase='',sessionShift=0,resumeFadeStart=0,hostWasFinal=false,hostWasSkip=0,nextManifest=null,nextSegKey='',nextPlayStart=0,nextLoading='',nextHostManifest=null,seasonalTheme='alap',newsVoiceKey='',newsFallback=false,lastVoiceFix=0,nextAudioKey='';
 const pad=n=>String(n).padStart(2,'0'),nowMs=()=>Date.now()+serverOffset;
 const esc=x=>String(x||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function parts(ms){const p={};new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Budapest',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms)).forEach(x=>p[x.type]=x.value);return{date:`${p.year}-${p.month}-${p.day}`,h:+p.hour,m:+p.minute,s:+p.second}}
@@ -155,7 +155,7 @@ async function updateCover(artist,title,next){
 
 function fmt(s){s=Math.max(0,Math.floor(s));return Math.floor(s/60)+':'+pad(s%60)}
 function split(t){const i=String(t||'').indexOf(' - ');return i>0?[t.slice(0,i),t.slice(i+3)]:['CHERRY1',t||'']}
-function applyVol(){audio.volume=muted?0:(spotActive||testActive?master*.05:master*musicFade*hostDuck);hostAudio.volume=muted?0:master*hostFade;hostAudio.muted=muted||!userOn;newsAudio.volume=muted?0:Math.min(1,master*.24*newsFade);voiceAudio.volume=muted?0:master*(testActive?1:newsFade);spotAudio.volume=muted?0:master;voiceAudio.muted=muted||!userOn;spotAudio.muted=muted||!userOn;audio.muted=muted||!userOn;newsAudio.muted=muted||!userOn}
+function applyVol(){audio.volume=muted?0:Math.min(1,spotActive||testActive?master*.05:master*musicFade*segueFade*hostDuck);hostAudio.volume=muted?0:master*hostFade;hostAudio.muted=muted||!userOn;newsAudio.volume=muted?0:Math.min(1,master*.24*newsFade);voiceAudio.volume=muted?0:master*(testActive?1:newsFade);spotAudio.volume=muted?0:master;voiceAudio.muted=muted||!userOn;spotAudio.muted=muted||!userOn;audio.muted=muted||!userOn;newsAudio.muted=muted||!userOn}
 function jingle(){if(!userOn||muted)return;try{const C=new(window.AudioContext||window.webkitAudioContext)(),g=C.createGain();g.gain.value=master*.18;g.connect(C.destination);[523,659,784,1046].forEach((f,i)=>{const o=C.createOscillator();o.type='triangle';o.frequency.value=f;o.connect(g);o.start(C.currentTime+i*.13);o.stop(C.currentTime+i*.13+.18)})}catch(e){}}
 
 function pickVoice(gender){const vs=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>/^hu/i.test(v.lang));if(!vs.length)return null;
@@ -259,6 +259,19 @@ function updateHost(){
  hostActive=true;hostDuck=0;audio.pause();
  if(Math.abs(audio.currentTime-item.at_sec)>.35&&!audio.seeking)try{audio.currentTime=item.at_sec}catch(e){}
  applyVol();return true}
+/* Rádiós dalindulás (Robi, 2026-12-24): a szegmensbe égetett 4,8 mp-es
+   crossfade hosszú és puha; kliensoldali hangerő-formálással az előző dal
+   farkát a határ előtt betuckoljuk, a következő dal intrója pedig
+   rádiósan, punchy módon lép be. Idővonal/falióra változatlan, csak
+   hangerő; műsorvezető/hírek/spot alatt nem szól bele (hostDuck/mód). */
+function segueCurve(dt){if(dt<-2.4||dt>1.2)return 1;
+ if(dt<-0.4){const x=(dt+2.4)/2;return 1-.28*(.5-.5*Math.cos(Math.PI*x))}
+ const x=(dt+.4)/1.6;return .72+.34*(.5-.5*Math.cos(Math.PI*x))}
+function segueFadeNow(){if(mode!=='music'||spotActive||testActive||hostActive||!manifest||!manifest.clips)return 1;
+ const t=musicTarget();let best=1;
+ for(const c of manifest.clips){const dt=t-c.output_start_sec;
+  if(c.output_start_sec>1&&dt>=-2.4&&dt<=1.2)best=Math.min(best,segueCurve(dt))}
+ return best}
 function musicTarget(){let e=(nowMs()-segPlayStart)/1000-sessionShift,acc=0;
  for(const x of hostItems()){const ws=x.at_sec+acc;
   if(e<ws)return Math.max(0,e-acc);
@@ -440,7 +453,9 @@ async function tick(){const ps=$('playerState');if(ps)ps.textContent='● '+$('s
  else if(userOn&&!sw&&!introSpotDone&&!spotActive){introSpotDone=true;startSpot(0,ms+SPOT_SEC*1000,'intro-'+ms,'intro')}
  if(spotActive&&ms>=spotEndsAt)finishSpot();
  if(spotActive){audio.pause();const remain=(spotEndsAt-ms)/1000,off=SPOT_SEC-remain,future=spotKind==='scheduled'?0:(()=>{const t=musicTarget()+remain;const c=manifest&&manifest.clips&&manifest.clips.find(c=>t>=c.output_start_sec&&t<(c.card_end_sec||c.output_end_sec));return c?c.output_start_sec:t})();if(!spotPrepared&&audio.readyState>=1&&!audio.seeking&&Math.abs(audio.currentTime-future)>.35){spotPrepared=true;try{audio.currentTime=future}catch(e){}}if(spotAudio.readyState>=1&&Math.abs(spotAudio.currentTime-off)>.35)try{spotAudio.currentTime=off}catch(e){}applyVol()}
- else if(updateHost()){applyVol()}
+ segueFade=segueFadeNow();
+ if(spotActive){}
+ else if(updateHost()){segueFade=1;applyVol()}
  else{seekExact();applyVol();audio.play().catch(()=>{})}
  if(manifest){const t=musicTarget(),clips=manifest.clips||[],c=clips.find(c=>t>=c.output_start_sec&&t<(c.card_end_sec||c.output_end_sec))||clips[0];
   if(c){const a=split(c.title);$('artist').textContent=a[0]+(c.year?' • '+c.year:'');$('title').textContent=a[1];
@@ -466,5 +481,5 @@ addEventListener('resize',fitFs);addEventListener('orientationchange',()=>setTim
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncServer();seekExact();tick()}});
 try{applySeasonalTheme(localStorage.getItem('c1-seasonal-theme')||'alap')}catch(e){}
 loadShortNews(true);syncServer().then(()=>{tick();setInterval(tick,250);setInterval(syncServer,60000);setInterval(()=>loadShortNews(true),600000);setInterval(()=>{const p=parts(nowMs());if(p.m>=58)loadNews()},30000)});
-window.__cherryRadio={syncFsBtn,fitFs,tick,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,startSpot,finishSpot,startTest,endTest,applySeasonalTheme,loadSeasonalTheme,isChristmasSpotDate,spotUrlFor,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostAudioNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,audioSrc:audio.src,spotActive,spotKind,testActive,testUntil,musicFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,nextHostManifest,hostActive,hostDuck,hostFade,hostPhase,sessionShift,infoMode,seasonalTheme}}};
+window.__cherryRadio={syncFsBtn,fitFs,tick,segueCurve,segueFadeNow,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,startSpot,finishSpot,startTest,endTest,applySeasonalTheme,loadSeasonalTheme,isChristmasSpotDate,spotUrlFor,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostAudioNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,audioSrc:audio.src,spotActive,spotKind,testActive,testUntil,musicFade,segueFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,nextHostManifest,hostActive,hostDuck,hostFade,hostPhase,sessionShift,infoMode,seasonalTheme}}};
 </script></body></html>
