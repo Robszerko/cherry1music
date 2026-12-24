@@ -2231,9 +2231,18 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
     }
 
     /* 📰 HÍRADÓ ÉS IDŐJÁRÁS MOTOR (TŰPONTOS ÓRA:00 KEZDÉSSEL ÉS TELJES IDŐJÁRÁSSAL) */
-    function isNewsEnabledForHour(h) {
+    /* 20261224j: Robi - hirado teljesen kiveve 2026-12-24 18:00-tol
+       2026-12-27 06:00-ig (TV+radio). Az ablakban se faliora-or, se
+       elo-hirado ora, se generator nem indit/tervez hiradot; a helyere
+       karacsonyi klip / film-folytatas kerult a menetrendbe. */
+    function c1NoNewsWindow(dateKey, h) {
+        var t = String(dateKey || '') + 'T' + String(h).padStart(2, '0');
+        return t >= '2026-12-24T18' && t < '2026-12-27T06';
+    }
+    function isNewsEnabledForHour(h, dateKey) {
         // Hirek orankent 06:00-23:00 kozott, csak ha a studioban a
         // hirblokk-kapcsolo BE allasban van (felho-szinkron).
+        if (c1NoNewsWindow(dateKey || getSelectedDateKey(0), h)) return false;
         return (h === 0 ? enableMidnightNews : (enableDaytimeNews && h >= 6 && h <= 23));
     }
 
@@ -2996,7 +3005,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
 
         const nextHour = (h + 1) % 24;
         const nextHourDateKey = (h === 23) ? getSelectedDateKey(1) : getSelectedDateKey(0);
-        const nextHourIsNews = isNewsEnabledForHour(nextHour);
+        const nextHourIsNews = isNewsEnabledForHour(nextHour, nextHourDateKey); /*20261224j*/
         const newsSlotKey = `${nextHourDateKey}_${String(nextHour).padStart(2, '0')}`;
 
         // Pontosan 59:40-kor elindul a zene lehalkulása és az adásóra megjelenése:
@@ -4688,11 +4697,22 @@ document.querySelectorAll('[data-seasonal-btn]').forEach(function(b){b.classList
   function pad(n){return String(n).padStart(2,'0');}
   function segmentFor(now){
     var p=budapestParts(now),startMin,endHour,endMin=0;
+    /* 20261224j: hirado-mentes ablakban a :00-:04 (ejfel :00-:10)
+       helyre mini szegmens megy, res nelkul folytatodik az adas. */
+    var noNews=(p.date+'T'+pad(p.hour))>='2026-12-24T18'&&(p.date+'T'+pad(p.hour))<'2026-12-27T06';
     if(p.hour>=6&&p.hour<=23){
-      if(p.minute<4)return null; /* hirado */
+      if(p.minute<4){
+        if(!noNews)return null; /* hirado */
+        return {date:p.date,startHour:p.hour,startMin:0,endHour:p.hour,endMin:4,
+          key:p.date+'_'+pad(p.hour)+'0000_'+pad(p.hour)+'0400'};
+      }
       startMin=4;endHour=(p.hour+1)%24;
     }else{
-      if(p.hour===0&&p.minute<10)return null; /* ejfeli osszefoglalo */
+      if(p.hour===0&&p.minute<10){
+        if(!noNews)return null; /* ejfeli osszefoglalo */
+        return {date:p.date,startHour:0,startMin:0,endHour:0,endMin:10,
+          key:p.date+'_000000_001000'};
+      }
       startMin=10;endHour=p.hour;endMin=10;
       if(p.minute<10){startMin=10;endHour=p.hour;endMin=10;
         var prevHour=(p.hour+23)%24;
@@ -5279,6 +5299,14 @@ document.querySelectorAll('[data-seasonal-btn]').forEach(function(b){b.classList
       /* Hiányzó/lassú manifestnél a normál faliórás lejátszó marad az egyetlen aktív motor.
          Nem próbáljuk 30 mp múlva menet közben átvenni az adást. */
       state.pending=false;
+      /* 20261224j: hirado-mentes mini szegmens (:00-:04 / ejfel :00-:10)
+         manifest-hianyanal a kovetkezo fo szegmens kezdeten ujra
+         probalunk, kulonben egesz orara Archive maradna. */
+      if(!state.active&&seg.startMin===0&&(seg.endMin===4||seg.endMin===10)){
+        state.error='mini-manifest-missing:'+String(e&&e.message||e);
+        var retryMs=epochFor(seg.date,seg.endHour,seg.endMin)-Date.now()+150;
+        setTimeout(startR2,Math.max(250,retryMs));return;
+      }
       if(!state.active){state.disabled=true;if(forced)state.error='r2-unavailable:'+state.error;
         try{if(typeof syncToCurrentWallClockTime==='function')syncToCurrentWallClockTime();}catch(_){} return;} /*20261224h R2 hianya eseten most indul a regi motor*/
       fallback(e);
