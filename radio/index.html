@@ -185,14 +185,21 @@ async function loadSeasonalTheme(){if(document.hidden)return;
    spot helyén szól; előtte/utána (és intro spotként) a megszokott spot. */
 function isChristmasSpotDate(date){const m=/^(\d{4})-12-(24|25|26)$/.test(String(date||''));return m}
 function spotUrlFor(date,kind){return kind==='scheduled'&&isChristmasSpotDate(date)?CHRISTMAS_SPOT_URL:SPOT_URL}
+/* 20261224j: Robi - hirado teljesen kiveve 2026-12-24 18:00-tol
+   2026-12-27 06:00-ig (TV+radio). */
+const NO_NEWS_START_MS=Date.parse('2026-12-24T18:00:00+01:00'),NO_NEWS_END_MS=Date.parse('2026-12-27T06:00:00+01:00');
+function noNewsAt(ms){return ms>=NO_NEWS_START_MS&&ms<NO_NEWS_END_MS}
+function newsAtHour(date,h){return (h>=6||h===0)&&!noNewsAt(epoch(date,h,0))}
 function segmentFor(p){
  let sh,sm,eh,em,date=p.date;
- if(p.h>=6){sh=p.h;sm=4;eh=(p.h+1)%24;em=0}
+ if(noNewsAt(epoch(p.date,p.h,0))&&p.h>=6&&p.m<4){sh=p.h;sm=0;eh=p.h;em=4}
+ else if(noNewsAt(epoch(p.date,0,0))&&p.h===0&&p.m<10){sh=0;sm=0;eh=0;em=10}
+ else if(p.h>=6){sh=p.h;sm=4;eh=(p.h+1)%24;em=0}
  else if(p.m<10){sh=(p.h+23)%24;sm=10;eh=p.h;em=10;if(p.h===0){sh=23;sm=4;eh=0;em=0;const d=new Date(epoch(p.date,0,0)-864e5);date=parts(d.getTime()).date}}
  else{sh=p.h;sm=10;eh=p.h===5?6:p.h+1;em=p.h===5?0:10}
  return{key:`${date}_${pad(sh)}${pad(sm)}00_${pad(eh)}${pad(em)}00`,start:epoch(date,sh,sm)}
 }
-async function loadSegment(p){const seg=segmentFor(p);if(seg.key===segKey&&manifest)return;segKey=seg.key;sessionShift=0;hostActive=false;hostPlayingKey='';hostDuck=1;segStart=seg.start;segPlayStart=seg.start+(p.h>=6?70000:(p.h===0&&p.m>=10?10000:0));
+async function loadSegment(p){const seg=segmentFor(p);if(seg.key===segKey&&manifest)return;segKey=seg.key;sessionShift=0;hostActive=false;hostPlayingKey='';hostDuck=1;segStart=seg.start;segPlayStart=seg.start+(noNewsAt(seg.start)?0:(p.h>=6?70000:(p.h===0&&p.m>=10?10000:0)));/*20261224j*/
  try{const r=await fetch(`${R2}/manifest/${seg.key}.manifest.json`,{cache:'no-store'});if(!r.ok)throw 0;manifest=await r.json();
   /* Radio: kulon audio-only M4A AAC 256k szegmens, azonos adasmenet/manifest.
      Hianyzo hangszegmensnel a TV MP4 hangja a tartalek, falioras pozicioval. */
@@ -279,7 +286,7 @@ function musicTarget(){let e=(nowMs()-segPlayStart)/1000-sessionShift,acc=0;
   acc+=x.duration-hostSkip(x)}
  return Math.max(0,e-acc)}
 function seekExact(){if(mode!=='music'||testActive||audio.seeking||audio.readyState<1)return;const target=musicTarget();if(target>=0&&Math.abs(audio.currentTime-target)>.35)try{audio.currentTime=target}catch(e){}audio.playbackRate=1}
-function spotWindow(ms,p){const start=epoch(p.date,p.h,p.h===0?10:5),offset=(ms-start)/1000;return offset>=0&&offset<SPOT_SEC?{key:p.date+'-'+p.h,offset,endsAt:start+SPOT_SEC*1000}:null}
+function spotWindow(ms,p){if(noNewsAt(epoch(p.date,p.h,0)))return null;/*20261224j: hirado nelkul utemezett spot sincs*/const start=epoch(p.date,p.h,p.h===0?10:5),offset=(ms-start)/1000;return offset>=0&&offset<SPOT_SEC?{key:p.date+'-'+p.h,offset,endsAt:start+SPOT_SEC*1000}:null}
 function finishSpot(){if(!spotActive)return;const scheduled=spotKind==='scheduled';if(scheduled){sessionShift=0;hostActive=false;hostPlayingKey='';hostDuck=1}spotActive=false;spotKind='';clearTimeout(spotTimer);try{spotAudio.pause()}catch(e){}if(window.speechSynthesis)speechSynthesis.cancel();musicFade=1;applyVol();
  let target=scheduled?0:musicTarget();if(!scheduled&&manifest&&manifest.clips){const c=manifest.clips.find(c=>target>=c.output_start_sec&&target<(c.card_end_sec||c.output_end_sec));if(c){sessionShift+=target-c.output_start_sec;target=c.output_start_sec}}const play=()=>{if(userOn&&mode==='music'&&!testActive)audio.play().catch(()=>{})};
  if(mode==='music'&&target>=0&&Math.abs(audio.currentTime-target)>.35){let done=false;const go=()=>{if(done)return;done=true;play()};audio.addEventListener('seeked',go,{once:true});try{audio.currentTime=target}catch(e){}setTimeout(go,350)}
@@ -299,7 +306,7 @@ async function loadNews(){try{news=await(await fetch(PROXY+'/api/radio/news-pack
 const BLOCK_THEMES=[[/éjszaka|night/i,'night'],[/reggel/i,'morning'],[/80-as/i,'eighties'],[/90-es/i,'nineties'],[/turkish/i,'turkish'],[/hungary/i,'hungary'],[/2000/i,'dance'],[/rock/i,'rock'],[/délután/i,'afternoon'],[/mix/i,'mix']];
 function blockTheme(name){const hit=BLOCK_THEMES.find(x=>x[0].test(name||''));return hit?hit[1]:'mix'}
 const SCHEDULE=[[0,0,0,10,'Hírek • éjféli összefoglaló'],[0,10,6,0,'Éjszaka'],[6,0,6,5,'Hírek'],[6,5,8,0,'Reggel'],[8,0,8,5,'Hírek'],[8,5,9,0,'80-asok 8-kor'],[9,0,9,5,'Hírek'],[9,5,10,0,'90-esek 9-kor'],[10,0,10,5,'Hírek'],[10,5,12,0,'Cherry1 Mix'],[12,0,12,5,'Hírek'],[12,5,17,0,'Délután'],[17,0,17,5,'Hírek'],[17,5,18,0,'🇹🇷 Turkish Cherry'],[18,0,18,5,'Hírek'],[18,5,20,0,'Hungary'],[20,0,20,5,'Hírek'],[20,5,21,0,'80-asok 8-kor'],[21,0,21,5,'Hírek'],[21,5,22,0,'90-esek 9-kor'],[22,0,22,5,'Hírek'],[22,5,23,0,'2000 után'],[23,0,23,5,'Hírek'],[23,5,24,0,'RockCseresznye']];
-function renderSchedule(p){const cur=p.h*60+p.m;const newsLive=(p.h===0&&p.m<10)||(p.h>=6&&p.m<5);const newsRow=newsLive?`<div class="sched-row current"><span>${pad(p.h)}:00–${pad(p.h)}:${p.h===0?'10':'05'}</span><span><span class="live-dot">● ÉLŐ</span> Hírek</span></div>`:'';const html=newsRow+SCHEDULE.filter(x=>x[4]!=='Hírek').map(x=>{const a=x[0]*60+x[1],b=x[2]*60+x[3],active=cur>=a&&cur<b;
+function renderSchedule(p){const cur=p.h*60+p.m;/*20261224j*/if(noNewsAt(nowMs())){const html='<div class="sched-row current"><span>dec. 24. 18:00 – dec. 27. 06:00</span><span><span class="live-dot">● ÉLŐ</span> 🎄 Cherry1 Karácsony • karácsonyi filmek nappal • híradó nélkül</span></div>';if($('schedule').dataset.v!==html){$('schedule').innerHTML=html;$('schedule').dataset.v=html}return}const newsLive=((p.h===0&&p.m<10)||(p.h>=6&&p.m<5))&&newsAtHour(p.date,p.h);const newsRow=newsLive?`<div class="sched-row current"><span>${pad(p.h)}:00–${pad(p.h)}:${p.h===0?'10':'05'}</span><span><span class="live-dot">● ÉLŐ</span> Hírek</span></div>`:'';const html=newsRow+SCHEDULE.filter(x=>x[4]!=='Hírek').map(x=>{const a=x[0]*60+x[1],b=x[2]*60+x[3],active=cur>=a&&cur<b;
  return `<div class="sched-row${active?' current':''}"><span>${pad(x[0])}:${pad(x[1])}–${pad(x[2]%24)}:${pad(x[3])}</span><span>${active?'<span class="live-dot">● ÉLŐ</span> ':''}${x[4]}</span></div>`}).join('');
  if($('schedule').dataset.v!==html){$('schedule').innerHTML=html;$('schedule').dataset.v=html}}
 const CITIES=[['Budapest',47.4979,19.0402],['Debrecen',47.5316,21.6273],['Szeged',46.253,20.1414],['Miskolc',48.1035,20.7784],['Pécs',46.0727,18.2323],['Győr',47.6875,17.6504],['Nyíregyháza',47.9554,21.7167],['Kecskemét',46.9062,19.6913]];
@@ -374,7 +381,7 @@ function loadNextManifest(){
  fetch(`${R2}/manifest/${seg.key}.manifest.json`,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(m=>{
   nextLoading='';if(!m)return;nextManifest=m;nextSegKey=seg.key;nextHostManifest=null;
   fetch(`${R2}/blocks/radio/host/${seg.key}.json`,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(hm=>{nextHostManifest=hm;if($('rundown'))$('rundown').dataset.v='';renderList()}).catch(()=>{});
-  const sp=parts(seg.start);nextPlayStart=seg.start+(sp.h>=6?70000:(sp.h===0?10000:0));
+  const sp=parts(seg.start);nextPlayStart=seg.start+(noNewsAt(seg.start)?0:(sp.h>=6?70000:(sp.h===0?10000:0)));/*20261224j*/
   if($('rundown'))$('rundown').dataset.v='';renderList()}).catch(()=>{nextLoading=''});
 }
 function renderList(){
@@ -389,7 +396,7 @@ function renderList(){
  if(wallTimeForMusic(lastEnd)<=horizonMs){
   loadNextManifest();
   const np=parts(segStart+(manifest.segment.duration_sec||3360)*1000+60000);
-  if(np.h>=6||np.h===0){const newsMs=epoch(np.date,np.h,0),newsLen=np.h===0?600:300;
+  if(newsAtHour(np.date,np.h)){const newsMs=epoch(np.date,np.h,0),newsLen=np.h===0?600:300;/*20261224j*/
    if(newsMs>now&&newsMs<=horizonMs)entries.push({kind:'news',wallMs:newsMs,duration:newsLen})}
   const nh=((nextHostManifest&&nextHostManifest.items)||[]).slice().sort((a,b)=>a.at_sec-b.at_sec);
   const nMusicEnd=(nextHostManifest&&nextHostManifest.music_end_sec)||Infinity;
@@ -428,12 +435,12 @@ function fixVoiceDrift(wallElapsed){if(!userOn||voiceAudio.seeking||voiceAudio.r
  if(Math.abs(drift)>0.9&&Date.now()-lastVoiceFix>3000){lastVoiceFix=Date.now();
   try{voiceAudio.currentTime=Math.max(0,wallElapsed)}catch(e){}voiceAudio.play().catch(()=>{})}
  else if(voiceAudio.paused&&!voiceAudio.ended&&Date.now()-lastVoiceFix>3000){lastVoiceFix=Date.now();voiceAudio.play().catch(()=>{})}}
-async function tick(){const ps=$('playerState');if(ps)ps.textContent='● '+$('status').textContent;const ms=nowMs(),p=parts(ms);$('clock').textContent=`${pad(p.h)}:${pad(p.m)}:${pad(p.s)}`;$('date').textContent=dateLabel(p);renderSchedule(p);loadShortNews(false);renderInfoPanel();
+async function tick(){const ps=$('playerState');if(ps)ps.textContent='● '+$('status').textContent;const ms=nowMs(),p=parts(ms);/*20261224j szlogen*/{const sub=document.querySelector('.sub'),want=noNewsAt(ms)?'Zenei rádió a legnagyobb slágerekkel múltból és jelenből. 🎄 Karácsonykor híradó nélkül, megállás nélküli zenével.':'Zenei rádió a legnagyobb slágerekkel múltból és jelenből. Óránként friss hírek és időjárás-jelentés.';if(sub&&sub.textContent!==want)sub.textContent=want}$('clock').textContent=`${pad(p.h)}:${pad(p.m)}:${pad(p.s)}`;$('date').textContent=dateLabel(p);renderSchedule(p);loadShortNews(false);renderInfoPanel();
  if(testActive){if(ms>=testUntil){endTest();return}const elapsed=(ms-testStarted)/1000;$('newsCard').classList.add('show');$('musicCard').style.display='none';
   $('newsClock').textContent='Hangteszt';$('newsMeta').textContent='Kétperces teszt hírolvasás • aktuális hang';  loadNewsManifest('test',p);const stories=(news&&news.stories)||[];showNewsSegment(currentNewsSegment(elapsed),newsFallback?stories[0]:null);fixVoiceDrift(elapsed);renderInfoPanel();
   $('newsFill').style.width=(elapsed/120*100)+'%';$('newsPos').textContent=fmt(elapsed)+' / 2:00';$('status').textContent='Hangteszt • logó 5 kattintás';applyVol();return}
- const secToHour=3600-(p.m*60+p.s),nextH=(p.h+1)%24,newsNext=(nextH>=6||nextH===0)&&p.h>=5;musicFade=(newsNext&&secToHour<=8)?Math.max(0,secToHour/8):1;if(resumeFadeStart){const rx=(ms-resumeFadeStart)/4800;if(rx<1)musicFade=Math.min(musicFade,Math.pow(Math.max(0,rx),3));else resumeFadeStart=0}
- const newsLen=p.h===0?600:300,isNews=(p.h>=6||p.h===0)&&p.m*60+p.s<newsLen;mode=isNews?'news':'music';
+ const secToHour=3600-(p.m*60+p.s),nextH=(p.h+1)%24,nextParts=parts(ms+secToHour*1000+1000),newsNext=newsAtHour(nextParts.date,nextH)&&p.h>=5;/*20261224j*/musicFade=(newsNext&&secToHour<=8)?Math.max(0,secToHour/8):1;if(resumeFadeStart){const rx=(ms-resumeFadeStart)/4800;if(rx<1)musicFade=Math.min(musicFade,Math.pow(Math.max(0,rx),3));else resumeFadeStart=0}
+ const newsLen=p.h===0?600:300,isNews=newsAtHour(p.date,p.h)&&p.m*60+p.s<newsLen;/*20261224j*/mode=isNews?'news':'music';
  if(mode!==lastMode){lastMode=mode;if(isNews)jingle();if(window.speechSynthesis)speechSynthesis.cancel();if(isNews)loadNews();else loadSegment(p)}
  $('newsCard').classList.toggle('show',isNews);$('musicCard').style.display=isNews?'none':'block';
  if(isNews){audio.pause();if(p.h>=6)loadSegment(p);newsFade=Math.min(1,(p.m*60+p.s)/2+.15);applyVol();newsAudio.play().catch(()=>{});
@@ -443,14 +450,14 @@ async function tick(){const ps=$('playerState');if(ps)ps.textContent='● '+$('s
   $('newsClock').textContent=p.h===0?'Éjféli összefoglaló':'Friss hírek';$('newsFill').style.width=(elapsed/newsLen*100)+'%';$('newsPos').textContent=fmt(elapsed)+' / '+fmt(newsLen);
   $('status').textContent='Hírek • falióra szinkron';return}
  newsAudio.pause();newsFade=1;
- if(p.m>=55&&(nextH>=6||nextH===0)){const np=parts(ms+(3600-(p.m*60+p.s))*1000+1000);loadNewsManifest('news',np)}
+ if(p.m>=55&&newsNext){const np=parts(ms+(3600-(p.m*60+p.s))*1000+1000);loadNewsManifest('news',np)}/*20261224j*/
  if(secToHour<=90){const np=parts(ms+secToHour*1000+300000),nseg=segmentFor(np);
   if(nextAudioKey!==nseg.key){nextAudioKey=nseg.key;const na=$('nextAudio');na.muted=true;na.src=`${R2}/blocks/radio/audio/${nseg.key}.m4a`;na.load()}}
  await loadSegment(p);if(segKey&&!hostManifest)loadHostManifest(segKey);
  if(introSpotDone&&!spotActive){const want=spotUrlFor(p.date,'scheduled');if(!spotAudio.src.includes(want.split('/').pop())){spotAudio.src=want;spotAudio.load()}}
  const sw=(p.h>=6||p.h===0)?spotWindow(ms,p):null;
  if(userOn&&sw&&spokenSpot!==sw.key)startSpot(sw.offset,sw.endsAt,sw.key,'scheduled');
- else if(userOn&&!sw&&!introSpotDone&&!spotActive){introSpotDone=true;startSpot(0,ms+SPOT_SEC*1000,'intro-'+ms,'intro')}
+ else if(userOn&&!sw&&!introSpotDone&&!spotActive){introSpotDone=true;if(!noNewsAt(ms))startSpot(0,ms+SPOT_SEC*1000,'intro-'+ms,'intro')}/*20261224j: intro spot szovege orankenti hireket igerne*/
  if(spotActive&&ms>=spotEndsAt)finishSpot();
  if(spotActive){audio.pause();const remain=(spotEndsAt-ms)/1000,off=SPOT_SEC-remain,future=spotKind==='scheduled'?0:(()=>{const t=musicTarget()+remain;const c=manifest&&manifest.clips&&manifest.clips.find(c=>t>=c.output_start_sec&&t<(c.card_end_sec||c.output_end_sec));return c?c.output_start_sec:t})();if(!spotPrepared&&audio.readyState>=1&&!audio.seeking&&Math.abs(audio.currentTime-future)>.35){spotPrepared=true;try{audio.currentTime=future}catch(e){}}if(spotAudio.readyState>=1&&Math.abs(spotAudio.currentTime-off)>.35)try{spotAudio.currentTime=off}catch(e){}applyVol()}
  segueFade=segueFadeNow();
@@ -480,6 +487,6 @@ document.addEventListener('fullscreenchange',syncFsBtn);document.addEventListene
 addEventListener('resize',fitFs);addEventListener('orientationchange',()=>setTimeout(fitFs,60));syncFsBtn();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncServer();seekExact();tick()}});
 try{applySeasonalTheme(localStorage.getItem('c1-seasonal-theme')||'alap')}catch(e){}
-loadShortNews(true);syncServer().then(()=>{tick();setInterval(tick,250);setInterval(syncServer,60000);setInterval(()=>loadShortNews(true),600000);setInterval(()=>{const p=parts(nowMs());if(p.m>=58)loadNews()},30000)});
-window.__cherryRadio={syncFsBtn,fitFs,tick,segueCurve,segueFadeNow,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,startSpot,finishSpot,startTest,endTest,applySeasonalTheme,loadSeasonalTheme,isChristmasSpotDate,spotUrlFor,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostAudioNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,audioSrc:audio.src,spotActive,spotKind,testActive,testUntil,musicFade,segueFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,nextHostManifest,hostActive,hostDuck,hostFade,hostPhase,sessionShift,infoMode,seasonalTheme}}};
+loadShortNews(true);syncServer().then(()=>{tick();setInterval(tick,250);setInterval(syncServer,60000);setInterval(()=>loadShortNews(true),600000);setInterval(()=>{const p=parts(nowMs()),np=parts(nowMs()+120000);if(p.m>=58&&newsAtHour(np.date,np.h))loadNews()},30000)/*20261224j*/});
+window.__cherryRadio={syncFsBtn,fitFs,tick,segueCurve,segueFadeNow,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,startSpot,finishSpot,startTest,endTest,applySeasonalTheme,loadSeasonalTheme,isChristmasSpotDate,spotUrlFor,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostAudioNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,noNewsAt,newsAtHour,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,audioSrc:audio.src,spotActive,spotKind,testActive,testUntil,musicFade,segueFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,nextHostManifest,hostActive,hostDuck,hostFade,hostPhase,sessionShift,infoMode,seasonalTheme}}};
 </script></body></html>
