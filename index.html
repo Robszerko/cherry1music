@@ -6,6 +6,14 @@
 <meta name="referrer" content="no-referrer-when-downgrade">
 <title>CHERRY1 MUSIC TELEVISION · LIVE STREAM</title>
 <link rel="icon" href="data:,">
+<script>/*20261224h app-fullscreen: APK/WebView vagy ?app=1 eseten keret nelkul szeltol szelig*/
+(function(){try{if(/; wv\)/.test(navigator.userAgent)||new URLSearchParams(location.search).get('app')==='1')document.documentElement.className+=' c1-app';}catch(e){}})();</script>
+<style>/*20261224h: nincs elhagyas, nincs sarga keret, nincs lekerekitett sarok appban*/
+html.c1-app,html.c1-app body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;overflow:hidden!important;background:#000!important}
+html.c1-app .tv-viewport-container{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;padding:0!important;margin:0!important;gap:0!important}
+html.c1-app .tv-screen-wrapper{width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;aspect-ratio:auto!important;border:none!important;border-radius:0!important;box-shadow:none!important;margin:0!important;background:#000!important}
+html.c1-app .under-player-meta-bar{display:none!important}
+</style>
 <script>/*20261221a lite-first: dontes meg CSS/parse elott, gyenge TV ne omoljon ossze*/
 (function(){try{var ua=navigator.userAgent||'',c=navigator.hardwareConcurrency||0,m=navigator.deviceMemory||0;
 var lite=/Android|SmartTV|BRAVIA|AFT|MiTV|Google TV/i.test(ua)||(c&&c<=4)||(m&&m<=3)||(navigator.connection&&navigator.connection.saveData)||matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1342,7 +1350,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
 
     /* 🎬 LEJÁTSZÓ MOTOR: forrás-újratöltés nélkül, az előtöltött decket használva */
     function playMediaSource(deck, streamUrl, offsetSec = 0, isLive = false, waitForCanPlay = false, forceOffset = false) {
-        if (window.__c1R2State && window.__c1R2State.active) return; /* 20261221a manifest kanonikus: fo motor nem nyul a deckhez */
+        if (window.__c1R2State && (window.__c1R2State.active || window.__c1R2State.pending)) return; /*20261224h*/
         try { deck.__c1ClipUrl = streamUrl; } catch(e) {}
         if (!deck || !streamUrl) return;
         streamUrl = String(streamUrl);
@@ -3109,7 +3117,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
 
     /* 🎬 ADÁSSZINKRON */
     function syncToCurrentWallClockTime() {
-        if (window.__c1R2State && window.__c1R2State.active) return; /* 20261217r */
+        if (window.__c1R2State && (window.__c1R2State.active || window.__c1R2State.pending)) return; /*20261224h egy tulajdonos belepeskor*/
         if (c1EnsureNewsSync('sync')) return;
         if (isHourlyNewsRunning) return;
         if (window.__c1PlayerEngineV2) {
@@ -3881,7 +3889,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         /* 20261224g: clientWidth a paddingot is tartalmazza; anelkul a
            lejatszo jobbra tulnyult es a kep kozepe 12px-szel jobbra csuszott */
         const w = document.querySelector('.tv-screen-wrapper');
-        if (!w || document.fullscreenElement) return;
+        if (!w || document.fullscreenElement || document.documentElement.classList.contains('c1-app')) return; /*20261224h appban nincs meretezes*/
         const parent = w.parentElement;
         const cs = getComputedStyle(parent);
         const avail = parent.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
@@ -4707,7 +4715,7 @@ document.querySelectorAll('[data-seasonal-btn]').forEach(function(b){b.classList
   }
   function fallback(reason){
     if(state.fallback)return;
-    state.fallback=true;state.disabled=true;state.active=false;state.ready=false;
+    state.pending=false;state.fallback=true;state.disabled=true;state.active=false;state.ready=false;
     state.error=String(reason||'r2-error');
     try{sessionStorage.setItem('c1-r2-fallback-'+state.segment,state.error);}catch(e){}
     /* Visszaállás újratöltés nélkül: ne legyen 12 mp-es várakozás + teljes oldal-újraindítás. */
@@ -4929,16 +4937,17 @@ document.querySelectorAll('[data-seasonal-btn]').forEach(function(b){b.classList
   function startR2(){
   if(state.disabled||state.active||state.fallback)return;
   var seg=segmentFor(new Date());
-  if(!seg){state.error='news-window';setTimeout(startR2,Math.max(250,newsEndDelayMs()));return;}
+  if(!seg){state.pending=false;state.error='news-window';setTimeout(startR2,Math.max(250,newsEndDelayMs()));return;}
   state.segment=seg.key;
-  try{if(sessionStorage.getItem('c1-r2-fallback-'+seg.key)){state.disabled=true;state.error='fallback-session';return;}}catch(e){}
+  try{if(sessionStorage.getItem('c1-r2-fallback-'+seg.key)){state.pending=false;state.disabled=true;state.error='fallback-session';return;}}catch(e){}
+  state.pending=true; /*20261224h: dontesig a regi motor nem indit masik klipet*/
 
   var manifestCtl=(typeof AbortController!=='undefined')?new AbortController():null;
   var manifestTimer=manifestCtl?setTimeout(function(){try{manifestCtl.abort();}catch(e){}},4500):null;
   fetch(BASE+'/manifest/'+seg.key+'.manifest.json',{cache:'no-store',signal:manifestCtl?manifestCtl.signal:undefined})
     .then(function(r){if(manifestTimer)clearTimeout(manifestTimer);if(!r.ok)throw new Error('manifest '+r.status);return r.json();})
     .then(function(manifest){
-      if(legacyAlreadyPlaying()){state.disabled=true;state.error='legacy-already-playing';return;}
+      if(legacyAlreadyPlaying()){state.pending=false;state.disabled=true;state.error='legacy-already-playing';return;}
       var deck=document.getElementById('tv-video-deck-a');
       if(!deck)throw new Error('deck missing');
       var duration=Number(manifest.segment&&manifest.segment.duration_sec)||0;
@@ -4946,7 +4955,7 @@ document.querySelectorAll('[data-seasonal-btn]').forEach(function(b){b.classList
       var startEpoch=epochFor(seg.date,seg.startHour,seg.startMin);
       var offset=(Date.now()-startEpoch)/1000;
       if(offset<0||offset>=duration)throw new Error('outside segment');
-      state.active=true;state.offset=offset;state.startEpoch=startEpoch;state.manifest=manifest;state.segStartSec=seg.startHour*3600+seg.startMin*60;
+      state.pending=false;state.active=true;state.offset=offset;state.startEpoch=startEpoch;state.manifest=manifest;state.segStartSec=seg.startHour*3600+seg.startMin*60;
       var src=BASE+'/blocks/'+seg.key+'.mp4';
       var lastProgress=Date.now(),lastTime=offset;
       /* 20261224d: szegmensvaltas crossfade-del, reload nelkul.
@@ -5266,7 +5275,9 @@ document.querySelectorAll('[data-seasonal-btn]').forEach(function(b){b.classList
       state.error=String(e&&e.message||e);
       /* Hiányzó/lassú manifestnél a normál faliórás lejátszó marad az egyetlen aktív motor.
          Nem próbáljuk 30 mp múlva menet közben átvenni az adást. */
-      if(!state.active){state.disabled=true;if(forced)state.error='r2-unavailable:'+state.error;return;}
+      state.pending=false;
+      if(!state.active){state.disabled=true;if(forced)state.error='r2-unavailable:'+state.error;
+        try{if(typeof syncToCurrentWallClockTime==='function')syncToCurrentWallClockTime();}catch(_){} return;} /*20261224h R2 hianya eseten most indul a regi motor*/
       fallback(e);
     });
   }
