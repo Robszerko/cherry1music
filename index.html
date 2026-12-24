@@ -3877,10 +3877,15 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
     }
 
     function snapPlayerToEvenPixels() {
+        /* 20261224g: clientWidth a paddingot is tartalmazza; anelkul a
+           lejatszo jobbra tulnyult es a kep kozepe 12px-szel jobbra csuszott */
         const w = document.querySelector('.tv-screen-wrapper');
         if (!w || document.fullscreenElement) return;
-        const width = Math.floor(w.parentElement.clientWidth / 2) * 2;
-        if (width > 0) w.style.width = width + 'px';
+        const parent = w.parentElement;
+        const cs = getComputedStyle(parent);
+        const avail = parent.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        const width = Math.floor(avail / 2) * 2;
+        if (width > 0) { w.style.width = width + 'px'; w.style.marginLeft = 'auto'; w.style.marginRight = 'auto'; }
     }
     window.addEventListener('resize', snapPlayerToEvenPixels);
     window.addEventListener('DOMContentLoaded', async () => {
