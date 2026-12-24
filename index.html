@@ -4822,24 +4822,33 @@ document.querySelectorAll('[data-seasonal-btn]').forEach(function(b){b.classList
       state.actualEndSec=state.segStartSec+(clip.card_end_sec||clip.output_end_sec);
     }
     window.__c1CurrentClip={title:clip.title,genreMismatch:false};
-    if(changed)syncRundownRows(clipIdx);
-    else{var ar=document.getElementById('rundown-row-active');
-      if(!ar||Number(ar.getAttribute('data-r2pos'))!==clipIdx)syncRundownRows(clipIdx);}
-    updateProgressDom(clip);
-    /* 20261221a: egyetlen kanonikus forras: manifest kliphatar +
-       tenyleges videopozicio. A kartya csak klipvaltaskor ir DOM-ot,
-       az evszam az overlay arany spanbe kerul (nem duplazodik). */
-    if(changed){
-      var p=splitTitle(clip.title);
-      var artist=document.getElementById('c1-card-artist'),title=document.getElementById('c1-card-title'),
-          tag=document.getElementById('c1-card-tag'),card=document.getElementById('tv-cherry-track-card');
-      if(artist){artist.textContent=p[0].toUpperCase();artist.style.opacity='1';artist.style.transform='translateY(0)';}
-      if(title){title.textContent=p[1];title.style.display=p[1]?'block':'none';title.style.opacity='1';title.style.transform='translateY(0)';}
-      if(tag)tag.textContent='MOST SZÓL';
+    /* 20261224a: rundown/progress hiba nem akaszthatja meg a kartyat */
+    try{
+      if(changed)syncRundownRows(clipIdx);
+      else{var ar=document.getElementById('rundown-row-active');
+        if(!ar||Number(ar.getAttribute('data-r2pos'))!==clipIdx)syncRundownRows(clipIdx);}
+      updateProgressDom(clip);
+    }catch(e){}
+    /* 20261224a: onjavito kartya. Korabban csak klipvaltaskor irt, es a
+       clipIndex mar elotte atallt, igy egy kozbejott feluliras/hiba az
+       egesz klipre beragasztotta a regi kartyat. Most minden hivasnal
+       osszeveti a DOM-ot a manifest klippel, iras csak elteresnel
+       (olcsó: ket textContent olvasas masodpercenkent). */
+    var p=splitTitle(clip.title);
+    var artist=document.getElementById('c1-card-artist'),title=document.getElementById('c1-card-title'),
+        tag=document.getElementById('c1-card-tag'),card=document.getElementById('tv-cherry-track-card');
+    var wantArtist=p[0].toUpperCase(),wantTitle=p[1];
+    if(changed||(artist&&artist.textContent!==wantArtist)||(title&&title.textContent!==wantTitle)){
+      if(artist){artist.textContent=wantArtist;artist.style.opacity='1';artist.style.transform='translateY(0)';}
+      if(title){title.textContent=wantTitle;title.style.display=wantTitle?'block':'none';title.style.opacity='1';title.style.transform='translateY(0)';}
+      if(tag&&tag.textContent!=='MOST SZÓL')tag.textContent='MOST SZÓL';
+      if(card)card.classList.add('card-active');
+    }
+    if(changed||state.cardYear!==(clip.year||null)){
+      state.cardYear=clip.year||null;
       if(window.CHERRY1_PROGRAM&&window.CHERRY1_PROGRAM.setCardYear){
         try{window.CHERRY1_PROGRAM.setCardYear(clip.year||null);}catch(e){}
       }
-      if(card)card.classList.add('card-active');
     }
     var rating=String(clip.rating||'12'),num=document.getElementById('nmhh-number-text'),
         ring=document.getElementById('nmhh-ring-box'),box=document.getElementById('tv-age-rating-container');
