@@ -199,6 +199,24 @@ async function loadSeasonalTheme(){if(document.hidden)return;
   if(!r.ok)return;const st=await r.json();
   if(st&&st.seasonal_theme!==undefined&&(st.seasonal_theme!==seasonalScheduled||(st.seasonal_theme_expires_at||'')!==seasonalExpiresAt||(st.seasonal_theme_starts_at||'')!==seasonalStartsAt))
    applySeasonalTheme(st.seasonal_theme,st.seasonal_theme_expires_at||'',st.seasonal_theme_starts_at||'')}catch(e){}}
+/* Karácsonyi köszöntő spot: csak dec. 24-26. a hírek utáni ütemezett
+   spot helyén szól; előtte/utána (és intro spotként) a megszokott spot. */
+function isChristmasSpotDate(date){const m=/^(\d{4})-12-(24|25|26)$/.test(String(date||''));return m}
+function spotUrlFor(date,kind){return kind==='scheduled'&&isChristmasSpotDate(date)?CHRISTMAS_SPOT_URL:SPOT_URL}
+/* 20261224j: Robi - hirado teljesen kiveve 2026-12-24 18:00-tol
+   2026-12-27 06:00-ig (TV+radio). */
+const NO_NEWS_START_MS=Date.parse('2026-12-24T18:00:00+01:00'),NO_NEWS_END_MS=Date.parse('2026-12-27T06:00:00+01:00');
+function noNewsAt(ms){return ms>=NO_NEWS_START_MS&&ms<NO_NEWS_END_MS}
+function newsAtHour(date,h){return (h>=6||h===0)&&!noNewsAt(epoch(date,h,0))}
+function segmentFor(p){
+ let sh,sm,eh,em,date=p.date;
+ if(noNewsAt(epoch(p.date,p.h,0))&&p.h>=6&&p.m<4){sh=p.h;sm=0;eh=p.h;em=4}
+ else if(noNewsAt(epoch(p.date,0,0))&&p.h===0&&p.m<10){sh=0;sm=0;eh=0;em=10}
+ else if(p.h>=6){sh=p.h;sm=4;eh=(p.h+1)%24;em=0}
+ else if(p.m<10){sh=(p.h+23)%24;sm=10;eh=p.h;em=10;if(p.h===0){sh=23;sm=4;eh=0;em=0;const d=new Date(epoch(p.date,0,0)-864e5);date=parts(d.getTime()).date}}
+ else{sh=p.h;sm=10;eh=p.h===5?6:p.h+1;em=p.h===5?0:10}
+ return{key:`${date}_${pad(sh)}${pad(sm)}00_${pad(eh)}${pad(em)}00`,start:epoch(date,sh,sm)}
+}
 async function loadSegment(p){const seg=segmentFor(p);if(seg.key===segKey&&manifest)return;segKey=seg.key;sessionShift=0;hostActive=false;hostPlayingKey='';hostDuck=1;segStart=seg.start;segPlayStart=seg.start+(noNewsAt(seg.start)?0:(p.h>=6?70000:(p.h===0&&p.m>=10?10000:0)));/*20261224j*/
  try{const r=await fetch(`${R2}/manifest/${seg.key}.manifest.json`,{cache:'no-store'});if(!r.ok)throw 0;manifest=await r.json();
   /* Radio: kulon audio-only M4A AAC 256k szegmens, azonos adasmenet/manifest.
