@@ -165,40 +165,76 @@ function speak(text,gender){if(!userOn||muted||!window.speechSynthesis)return;co
  $('voiceStatus').textContent=(u.voice?u.voice.name:'Böngésző alap magyar')+' • '+(gender==='female'?'női hírolvasó':'férfi spot');speechSynthesis.speak(u)}
 if(window.speechSynthesis)speechSynthesis.onvoiceschanged=()=>{const f=pickVoice('female'),m=pickVoice('male');$('voiceStatus').textContent='Női '+(f?f.name:'nem található')+' • férfi '+(m?m.name:'nem található')};
 async function syncServer(){try{const r=await fetch(PROXY+'/api/radio/now-next',{cache:'no-store'}),d=await r.json();if(d.serverNowMs)serverOffset=d.serverNowMs-Date.now()}catch(e){}loadSeasonalTheme()}
-/* Szezonális logó tól–ig ablakkal (20261227logotolig): a stúdió
-   választását követi (settings seasonal_theme + starts/expires),
-   ugyanazzal a jelvénnyel, mint a tévé overlay; ablak előtt/után alap
-   logó. Határidőnél falióra-időzítő vált, a 60 mp-es syncServer a
-   biztonsági háló. */
+/* Szezonális logók alkalmonként külön tól–ig ablakkal (20261227logokulon):
+   a stúdió seasonal_windows térképét követi, ugyanazzal a jelvénnyel,
+   mint a tévé overlay. Az az alkalom látszik, amelynek ablakában vagyunk;
+   átfedésnél a később kezdődő nyer, ablakon kívül alap logó. Határidőnél
+   falióra-időzítő vált, a 60 mp-es syncServer a biztonsági háló. */
 const SEASONAL_BADGE={mikulas:'🎅',karacsony:'🎄',szilveszter:'🥂',valentin:'🌹',husvet:'🐣',halloween:'🎃'};
-let seasonalScheduled='alap',seasonalStartsAt='',seasonalExpiresAt='',seasonalTimer=0;
-function applySeasonalTheme(name,expiresAt,startsAt){
+let seasonalScheduled='alap',seasonalStartsAt='',seasonalExpiresAt='',seasonalWindows={},seasonalTimer=0;
+function sanitizeSeasonalWindows(w){
+ const out={};
+ if(typeof w==='string'){try{w=JSON.parse(w||'{}')}catch(e){w={}}}
+ if(!w||typeof w!=='object')return out;
+ for(const t of Object.keys(SEASONAL_BADGE)){const e=w[t];if(!e||typeof e!=='object')continue;
+  const exp=e.expiresAt&&!isNaN(Date.parse(e.expiresAt))?new Date(e.expiresAt).toISOString():'';
+  let start=e.startsAt&&!isNaN(Date.parse(e.startsAt))?new Date(e.startsAt).toISOString():'';
+  if(!exp)continue;
+  if(start&&Date.parse(start)>=Date.parse(exp))start='';
+  out[t]={startsAt:start,expiresAt:exp}}
+ return out}
+function seasonalWindowsJson(w){
+ const clean=sanitizeSeasonalWindows(w),out={};
+ for(const k of Object.keys(clean).sort())out[k]=clean[k];
+ return JSON.stringify(out)}
+function applySeasonalTheme(name,expiresAt,startsAt,windows){
  const now=nowMs();
- let scheduled=SEASONAL_BADGE[name]?name:'alap';
- let exp=expiresAt&&!isNaN(Date.parse(expiresAt))?new Date(expiresAt).toISOString():'';
- let start=startsAt&&!isNaN(Date.parse(startsAt))?new Date(startsAt).toISOString():'';
- if(scheduled==='alap'||(exp&&Date.parse(exp)<=now)){scheduled='alap';exp='';start=''}
- if(start&&exp&&Date.parse(start)>=Date.parse(exp))start='';
- const pending=!!(start&&Date.parse(start)>now);
- const theme=pending?'alap':scheduled;
- seasonalScheduled=scheduled;seasonalStartsAt=start;seasonalExpiresAt=exp;seasonalTheme=theme;
- try{localStorage.setItem('c1-seasonal-theme',scheduled);
-  if(exp)localStorage.setItem('c1-seasonal-theme-expires',exp);else localStorage.removeItem('c1-seasonal-theme-expires');
-  if(start)localStorage.setItem('c1-seasonal-theme-starts',start);else localStorage.removeItem('c1-seasonal-theme-starts')}catch(e){}
+ let map=(windows!==undefined&&windows!==null&&windows!=='')
+   ?sanitizeSeasonalWindows(windows)
+   :sanitizeSeasonalWindows(seasonalWindows);
+ const selected=SEASONAL_BADGE[name]?name:'alap';
+ if(selected!=='alap'&&(expiresAt!==undefined||startsAt!==undefined)){
+  const exp=expiresAt&&!isNaN(Date.parse(expiresAt))?new Date(expiresAt).toISOString():((map[selected]||{}).expiresAt||'');
+  let start=startsAt&&!isNaN(Date.parse(startsAt))?new Date(startsAt).toISOString():'';
+  if(start&&exp&&Date.parse(start)>=Date.parse(exp))start='';
+  if(exp)map[selected]={startsAt:start,expiresAt:exp}}
+ seasonalWindows=map;
+ seasonalScheduled=selected;
+ const sel=map[selected]||{startsAt:'',expiresAt:''};
+ seasonalStartsAt=sel.startsAt||'';seasonalExpiresAt=sel.expiresAt||'';
+ const cands=Object.keys(map).filter(t=>{
+   const e=map[t];
+   return Date.parse(e.expiresAt)>now&&(!e.startsAt||Date.parse(e.startsAt)<=now);
+ }).sort((a,b)=>{
+   const sa=map[a].startsAt?Date.parse(map[a].startsAt):-Infinity;
+   const sb=map[b].startsAt?Date.parse(map[b].startsAt):-Infinity;
+   if(sb!==sa)return sb-sa;
+   const ea=Date.parse(map[a].expiresAt),eb=Date.parse(map[b].expiresAt);
+   if(ea!==eb)return ea-eb;
+   return a<b?-1:1});
+ const theme=cands[0]||'alap';
+ seasonalTheme=theme;
+ try{localStorage.setItem('c1-seasonal-theme',selected);
+  localStorage.setItem('c1-seasonal-windows',seasonalWindowsJson(map));
+  if(sel.expiresAt)localStorage.setItem('c1-seasonal-theme-expires',sel.expiresAt);else localStorage.removeItem('c1-seasonal-theme-expires');
+  if(sel.startsAt)localStorage.setItem('c1-seasonal-theme-starts',sel.startsAt);else localStorage.removeItem('c1-seasonal-theme-starts')}catch(e){}
  const svg=document.querySelector('.tv-logo');
  if(svg){const old=svg.querySelector('.c1-holiday-badge');if(old)old.remove();
   if(SEASONAL_BADGE[theme]){const t=document.createElementNS('http://www.w3.org/2000/svg','text');
    t.setAttribute('class','c1-holiday-badge');t.setAttribute('x','86');t.setAttribute('y','30');
    t.setAttribute('font-size','24');t.setAttribute('text-anchor','middle');t.textContent=SEASONAL_BADGE[theme];svg.appendChild(t)}}
  clearTimeout(seasonalTimer);
- if(scheduled!=='alap'){const boundary=Date.parse(pending?start:exp);
-  if(boundary>now)seasonalTimer=setTimeout(()=>applySeasonalTheme(seasonalScheduled,seasonalExpiresAt,seasonalStartsAt),Math.max(250,Math.min(boundary-now,2147483000)))}
+ let boundary=0;
+ for(const t of Object.keys(map)){for(const iso of [map[t].startsAt,map[t].expiresAt]){
+  if(!iso)continue;const ms=Date.parse(iso);
+  if(ms>now&&(!boundary||ms<boundary))boundary=ms}}
+ if(boundary)seasonalTimer=setTimeout(()=>applySeasonalTheme(seasonalScheduled,undefined,undefined,seasonalWindows),Math.max(250,Math.min(boundary-now+50,2147483000)));
  return theme}
 async function loadSeasonalTheme(){if(document.hidden)return;
  try{const r=await fetch(SETTINGS_URL+'?_t='+Date.now(),{cache:'no-store',signal:(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)?AbortSignal.timeout(4000):undefined});
   if(!r.ok)return;const st=await r.json();
-  if(st&&st.seasonal_theme!==undefined&&(st.seasonal_theme!==seasonalScheduled||(st.seasonal_theme_expires_at||'')!==seasonalExpiresAt||(st.seasonal_theme_starts_at||'')!==seasonalStartsAt))
-   applySeasonalTheme(st.seasonal_theme,st.seasonal_theme_expires_at||'',st.seasonal_theme_starts_at||'')}catch(e){}}
+  if(st&&st.seasonal_theme!==undefined&&(st.seasonal_theme!==seasonalScheduled||(st.seasonal_theme_expires_at||'')!==seasonalExpiresAt||(st.seasonal_theme_starts_at||'')!==seasonalStartsAt||(st.seasonal_windows||'')!==seasonalWindowsJson(seasonalWindows)))
+   applySeasonalTheme(st.seasonal_theme,st.seasonal_theme_expires_at||'',st.seasonal_theme_starts_at||'',st.seasonal_windows||'')}catch(e){}}
 /* Karácsonyi köszöntő spot: csak dec. 24-26. a hírek utáni ütemezett
    spot helyén szól; előtte/utána (és intro spotként) a megszokott spot. */
 function isChristmasSpotDate(date){const m=/^(\d{4})-12-(24|25|26)$/.test(String(date||''));return m}
@@ -504,7 +540,7 @@ fsBtn.onclick=async()=>{try{if(fsElement()){if(document.exitFullscreen)await doc
 document.addEventListener('fullscreenchange',syncFsBtn);document.addEventListener('webkitfullscreenchange',syncFsBtn);
 addEventListener('resize',fitFs);addEventListener('orientationchange',()=>setTimeout(fitFs,60));syncFsBtn();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){syncServer();seekExact();tick()}});
-try{applySeasonalTheme(localStorage.getItem('c1-seasonal-theme')||'alap',localStorage.getItem('c1-seasonal-theme-expires')||'',localStorage.getItem('c1-seasonal-theme-starts')||'')}catch(e){}
+try{applySeasonalTheme(localStorage.getItem('c1-seasonal-theme')||'alap',localStorage.getItem('c1-seasonal-theme-expires')||'',localStorage.getItem('c1-seasonal-theme-starts')||'',localStorage.getItem('c1-seasonal-windows')||'')}catch(e){}
 loadShortNews(true);syncServer().then(()=>{tick();setInterval(tick,250);setInterval(syncServer,60000);setInterval(()=>loadShortNews(true),600000);setInterval(()=>{const p=parts(nowMs()),np=parts(nowMs()+120000);if(p.m>=58&&newsAtHour(np.date,np.h))loadNews()},30000)/*20261224j*/});
-window.__cherryRadio={syncFsBtn,fitFs,tick,segueCurve,segueFadeNow,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,startSpot,finishSpot,startTest,endTest,applySeasonalTheme,loadSeasonalTheme,isChristmasSpotDate,spotUrlFor,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostAudioNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,noNewsAt,newsAtHour,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,audioSrc:audio.src,spotActive,spotKind,testActive,testUntil,musicFade,segueFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,nextHostManifest,hostActive,hostDuck,hostFade,hostPhase,sessionShift,infoMode,seasonalTheme}}};
+window.__cherryRadio={syncFsBtn,fitFs,tick,segueCurve,segueFadeNow,segmentFor,parts,seekExact,dateLabel,fetchCover,spotWindow,startSpot,finishSpot,startTest,endTest,applySeasonalTheme,loadSeasonalTheme,isChristmasSpotDate,spotUrlFor,musicTarget,renderSchedule,loadCityWeather,loadShortNews,renderInfoPanel,loadHostManifest,updateHost,hostNow,hostAudioNow,hostWallStart,wallTimeForMusic,fitInfoRows,renderList,currentNewsSegment,blockTheme,noNewsAt,newsAtHour,SPOT_SEC,get state(){return{mode,segKey,manifest,serverOffset,audioTime:audio.currentTime,audioSrc:audio.src,spotActive,spotKind,testActive,testUntil,musicFade,segueFade,newsFade,segPlayStart,spotEndsAt,spotTime:spotAudio.currentTime,spotReady:spotAudio.readyState,spotError:spotAudio.error&&spotAudio.error.code,spotDuration:spotAudio.duration,spotSrc:spotAudio.src,audioPaused:audio.paused,newsManifest,cityWeather,shortNews,hostManifest,nextHostManifest,hostActive,hostDuck,hostFade,hostPhase,sessionShift,infoMode,seasonalTheme,seasonalScheduled,seasonalWindows}}};
 </script></body></html>
