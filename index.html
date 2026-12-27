@@ -141,7 +141,7 @@ html.c1-lite body{background:#030407!important}
         z-index: 99999; background: var(--cherry-red); color: #fff;
         padding: 0.9cqw 2.6cqw; border-radius: 30px; font-weight: 800; font-size: clamp(0.78rem, 1.25cqw, 1.15rem);
         cursor: pointer; display: none; box-shadow: 0 0 25px rgba(255, 17, 85, 0.85);
-        border: 1px solid rgba(255,255,255,0.4);
+        user-select: none; border: 1px solid rgba(255,255,255,0.4); white-space: nowrap;
     }
 
     /* 🎬 LEJÁTSZÓ DEKKEK (HARDVERES GYORSÍTÁSSAL, 60 FPS) */
@@ -580,6 +580,9 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
 
 <div class="tv-viewport-container" id="player-main-container">
     <div class="tv-screen-wrapper" id="tv-screen-container">
+        <div class="unmute-overlay-banner" id="unmute-banner" onclick="handleUserUnmuteClick(event)">
+            <span>🔊 Kattints a képernyőre a hang bekapcsolásához</span><!--20261227hangfelirat-->
+        </div>
         <div class="c1-hold-layer" aria-hidden="true"></div>
         <video id="tv-video-deck-a" class="tv-video-deck active" playsinline preload="auto"></video>
         <video id="tv-video-deck-b" class="tv-video-deck" playsinline preload="none"></video>
@@ -5055,6 +5058,21 @@ window.setSeasonalExpiry=function(value){
     state.clipDurSec=Math.max(1,clipEnd-clipStart);
     state.clipProgress=Math.min(1,state.clipPosSec/state.clipDurSec);
     state.nextClip=(manifest.clips[clipIdx+1]||{}).title||null;
+    /*20261227hangfelirat: also MOST/KOVETKEZIK sav a manifestbol
+      (eloado + cim), wall-clock szerint, klipvaltaskor frissul,
+      DOM-iras csak valtozaskor (gyenge TV-n olcso).*/
+    try{
+      var _nx=(manifest.clips||[])[clipIdx+1]||(state.lookaheadClips&&state.lookaheadClips[0])||null;
+      var _uk=(state.segment||'')+':'+clipIdx+':'+(clip.title||'')+'|'+((_nx&&_nx.title)||'');
+      if(state.underMetaKey!==_uk){
+        state.underMetaKey=_uk;
+        var _un=document.getElementById('under-now-playing'),_ux=document.getElementById('under-next-playing');
+        var _esc=function(x){return String(x||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');};
+        if(_un){var _p=splitTitle(clip.title);_un.innerHTML='<strong>'+_esc(_p[0])+'</strong>'+(_p[1]?' – '+_esc(_p[1]):'');}
+        if(_ux){if(_nx&&_nx.title){var _q=splitTitle(_nx.title);_ux.innerHTML='<strong>'+_esc(_q[0])+'</strong>'+(_q[1]?' – '+_esc(_q[1]):'');}
+          else _ux.innerHTML='<strong>CHERRY1</strong> – Zenei rotáció';}
+      }
+    }catch(e){}
     if(state.segStartSec!==null){
       state.actualStartSec=state.segStartSec+clip.output_start_sec;
       state.actualEndSec=state.segStartSec+(clip.card_end_sec||clip.output_end_sec);
