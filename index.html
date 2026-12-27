@@ -534,6 +534,31 @@ html.c1-lite body{background:#030407!important}
         font-weight: 900;
         text-transform: uppercase;
     }
+
+    /*20261227musorajanlo: napi musorajanlo a lejatszo alatt*/
+    .c1-day-guide{background:var(--card-bg);border:1px solid var(--border);border-radius:12px;
+        padding:12px 18px;margin-top:10px;box-shadow:0 4px 20px rgba(0,0,0,.5)}
+    html.c1-app .c1-day-guide{display:none!important}
+    .c1-day-guide-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    .c1-day-guide-title{font-size:.95rem;font-weight:900;letter-spacing:.4px;color:#fff}
+    .c1-day-guide-news{font-size:.8rem;font-weight:700;color:#cbd5e1}
+    .c1-day-guide-news.live{color:#fff}
+    .c1-day-guide-news .c1-live-pill{display:none}
+    .c1-day-guide-news.live .c1-live-pill{display:inline-block}
+    .c1-live-pill{background:var(--cherry-red);color:#fff;font-size:.68rem;font-weight:900;
+        padding:1px 7px;border-radius:4px;letter-spacing:.5px;vertical-align:1px}
+    .c1-day-guide-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 22px;margin-top:8px}
+    @media(max-width:760px){.c1-day-guide-grid{grid-template-columns:1fr}}
+    .c1-guide-row{display:flex;align-items:center;gap:9px;padding:4px 8px;border-radius:7px;
+        font-size:.88rem;font-weight:700;color:#e2e8f0;overflow:hidden;white-space:nowrap}
+    .c1-guide-row .c1-guide-time{font-family:'JetBrains Mono',monospace;font-size:.8rem;font-weight:900;
+        color:var(--accent-cyan);flex-shrink:0}
+    .c1-guide-row .c1-guide-name{overflow:hidden;text-overflow:ellipsis}
+    .c1-guide-row.past{opacity:.42}
+    .c1-guide-row.live{background:rgba(255,17,85,.16);outline:1px solid rgba(255,17,85,.55);color:#fff}
+    .c1-guide-row.live .c1-guide-time{color:#fff}
+    .c1-guide-row .c1-live-pill{display:none;margin-left:auto;flex-shrink:0}
+    .c1-guide-row.live .c1-live-pill{display:inline-block}
 body.c1-eco *,body.eco-lite-mode *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
 </style>
 <style id="cherry1-shared-overlay-css">
@@ -741,6 +766,14 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
             <span class="meta-badge next">KÖVETKEZIK</span>
             <div class="meta-track-text" id="under-next-playing"><strong>MŰSOR</strong> – Adásmenet lekérése...</div>
         </div>
+    </div>
+    <!-- 📺 NAPI MŰSORAJÁNLÓ (20261227musorajanlo) -->
+    <div class="c1-day-guide" id="c1-day-guide">
+        <div class="c1-day-guide-head">
+            <span class="c1-day-guide-title">📺 Mai műsor</span>
+            <span class="c1-day-guide-news" id="c1-day-guide-news"></span>
+        </div>
+        <div class="c1-day-guide-grid" id="c1-day-guide-grid"></div>
     </div>
 </div>
 
@@ -1364,6 +1397,82 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         if (!s) return '';
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
+
+    /*20261227musorajanlo: napi musorblokk-ajanlo a valos menetrendbol.
+      Blokkok + film-valtozas + hirado ideje; aktualis blokk ● ÉLŐ,
+      elmult halvany. 30 mp-es ellenorzes, DOM-iras csak valtozaskor,
+      nincs folyamatos ujrarajzolas (gyenge TV-n is vajpuha).*/
+    let c1DayGuideSig = '';
+    function c1GuideFmt(sec) {
+        sec = ((Math.round(sec) % 86400) + 86400) % 86400;
+        return String(Math.floor(sec / 3600)).padStart(2, '0') + ':' +
+               String(Math.floor(sec % 3600 / 60)).padStart(2, '0');
+    }
+    function c1RenderDayGuide() {
+        try {
+            const grid = document.getElementById('c1-day-guide-grid');
+            const newsEl = document.getElementById('c1-day-guide-news');
+            if (!grid || !newsEl) return;
+            const now = getBudapestNow();
+            const curSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+            const sched = weekSchedules[getSelectedDateKey(0)] || [];
+            const rows = [];
+            const newsSecs = [];
+            if (sched.length > 20) {
+                for (const it of sched) {
+                    if (!it || !Number.isFinite(Number(it.startSec))) continue;
+                    const st = Number(it.startSec), en = Number(it.endSec || st);
+                    if (it.isNews) { newsSecs.push(st); rows._newsEnd = en; rows._newsStart = st; continue; }
+                    const film = window.c1IsFilmItem && window.c1IsFilmItem(it);
+                    const name = film ? ('🎬 Film: ' + (it.filmTitle || it.film_title ||
+                            String(it.title || '').replace(/^(karácsonyi\s+)?film\s*[-–—:]\s*/i, '')))
+                        : (it.block || null);
+                    if (!name) continue;
+                    const last = rows[rows.length - 1];
+                    if (last && last.name === name && st - last.end <= 600) last.end = Math.max(last.end, en);
+                    else rows.push({ name, start: (rows._newsEnd === st ? rows._newsStart : st), end: en, key: it.blockKey || '' });
+                }
+                // azonos blokk hirado-resekkel osszevonva mar megtortent;
+                // nem szomszedos azonos nevu blokkok kulon maradnak (80-asok stb.)
+            }
+            if (!rows.length) {
+                for (const b of PROGRAM_BLOCKS)
+                    rows.push({ name: b.name, start: b.start, end: b.end, key: b.key });
+            }
+            const iconFor = r => {
+                const b = PROGRAM_BLOCKS.find(x => x.key === r.key || x.name === r.name);
+                if (b) return b.icon + ' ';
+                if (/karácsony/i.test(r.name)) return '🎄 ';
+                if (/szilveszter/i.test(r.name)) return '🥂 ';
+                if (/turkish/i.test(r.name)) return '🇹🇷 ';
+                return '';
+            };
+            const daytime = (typeof enableDaytimeNews === 'undefined') ? true : enableDaytimeNews;
+            const midnight = (typeof enableMidnightNews === 'undefined') ? false : enableMidnightNews;
+            const newsLive = (daytime && curSec >= 21600 && curSec < 82800 + 240 &&
+                    (curSec % 3600) < 240) || (midnight && curSec < 600);
+            let newsText = '';
+            if (daytime) newsText += '📰 Híradó minden egész órában 06:00–23:00';
+            if (midnight) newsText += (newsText ? ' · ' : '📰 ') + 'Éjféli összefoglaló 00:00';
+            const sig = getSelectedDateKey(0) + '|' + rows.map(r => r.start + '-' + r.end + r.name).join(';') +
+                        '|' + newsText + '|' + Math.floor(curSec / 60) + '|' + (newsLive ? 1 : 0);
+            if (sig === c1DayGuideSig) return;
+            c1DayGuideSig = sig;
+            newsEl.innerHTML = escapeHtml(newsText) +
+                ' <span class="c1-live-pill">● ÉLŐ</span>';
+            newsEl.classList.toggle('live', Boolean(newsLive && newsText));
+            grid.innerHTML = rows.map(r => {
+                const live = curSec >= r.start && curSec < r.end;
+                const past = curSec >= r.end;
+                return '<div class="c1-guide-row' + (live ? ' live' : (past ? ' past' : '')) + '">' +
+                    '<span class="c1-guide-time">' + c1GuideFmt(r.start) + '–' + c1GuideFmt(r.end) + '</span>' +
+                    '<span class="c1-guide-name">' + escapeHtml(iconFor(r) + r.name) + '</span>' +
+                    '<span class="c1-live-pill">● ÉLŐ</span></div>';
+            }).join('');
+        } catch (e) {}
+    }
+    c1RenderDayGuide();
+    setInterval(c1RenderDayGuide, 30000);
 
     /* 🎬 LEJÁTSZÓ MOTOR: forrás-újratöltés nélkül, az előtöltött decket használva */
     function playMediaSource(deck, streamUrl, offsetSec = 0, isLive = false, waitForCanPlay = false, forceOffset = false) {
