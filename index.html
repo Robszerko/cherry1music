@@ -2361,10 +2361,14 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
     /* 20261224j: Robi - hirado teljesen kiveve 2026-12-24 18:00-tol
        2026-12-27 06:00-ig (TV+radio). Az ablakban se faliora-or, se
        elo-hirado ora, se generator nem indit/tervez hiradot; a helyere
-       karacsonyi klip / film-folytatas kerult a menetrendbe. */
+       karacsonyi klip / film-folytatas kerult a menetrendbe.
+       20261230szilveszter: masodik ablak 2026-12-31 18:00-tol
+       2027-01-02 00:00-ig (jan. 1. filmnap vegeig, ejfeli
+       osszefoglalo sincs; jan. 2. 00:00-tol normal rend). */
     function c1NoNewsWindow(dateKey, h) {
         var t = String(dateKey || '') + 'T' + String(h).padStart(2, '0');
-        return t >= '2026-12-24T18' && t < '2026-12-27T06';
+        return (t >= '2026-12-24T18' && t < '2026-12-27T06') ||
+               (t >= '2026-12-31T18' && t < '2027-01-02T00');
     }
     function isNewsEnabledForHour(h, dateKey) {
         // Hirek orankent 06:00-23:00 kozott, csak ha a studioban a
@@ -5310,7 +5314,7 @@ window.setSeasonalExpiry=function(value){
     var p=budapestParts(now),startMin,endHour,endMin=0;
     /* 20261224j: hirado-mentes ablakban a :00-:04 (ejfel :00-:10)
        helyre mini szegmens megy, res nelkul folytatodik az adas. */
-    var noNews=(p.date+'T'+pad(p.hour))>='2026-12-24T18'&&(p.date+'T'+pad(p.hour))<'2026-12-27T06';
+    var noNews=((p.date+'T'+pad(p.hour))>='2026-12-24T18'&&(p.date+'T'+pad(p.hour))<'2026-12-27T06')||((p.date+'T'+pad(p.hour))>='2026-12-31T18'&&(p.date+'T'+pad(p.hour))<'2027-01-02T00'); /*20261230szilveszter*/
     if(p.hour>=6&&p.hour<=23){
       if(p.minute<4){
         if(!noNews)return null; /* hirado */
