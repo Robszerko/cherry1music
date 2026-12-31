@@ -966,6 +966,7 @@ if(age>30000)window.__c1BootStatus('🍒 A videóforrás betöltése folyamatban
         const legacy = { 'Cherry AI Night': 'Cherry1 Éjszaka', 'Cherry AI Daily': 'Cherry1 Reggel', 'Cherry AI Evening': '90-esek 9-kor' };
         let name = clip.block || (clip.aiBlock ? (legacy[clip.aiBlock] || clip.aiBlock) : null);
         let blk = PROGRAM_BLOCKS.find(b => b.name === name);
+        if (!blk && name) return `${name.toUpperCase()}${clip.aiPick ? ' · AI ÁLTAL SZERKESZTETT' : ''}`; /*20261231szilveszter-felirat: specialis blokknev marad*/
         if (!blk && Number.isFinite(Number(clip.startSec))) blk = programBlockForSec(Number(clip.startSec));
         if (blk) name = blk.name;
         if (!name) return 'MOST SZÓL';
@@ -5050,7 +5051,7 @@ var CHERRY1_STALL_GUARD={
 };
 if(typeof window!=="undefined")window.CHERRY1_STALL_GUARD=CHERRY1_STALL_GUARD;
 })();</script>
-<script async src="https://robszerko.github.io/studio/overlay.js?v=20261227vizjel"></script>
+<script async src="https://robszerko.github.io/studio/overlay.js?v=20261231szilveszterfelirat"></script>
 
 
 <style>
