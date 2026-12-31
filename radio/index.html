@@ -235,6 +235,7 @@ async function loadSeasonalTheme(){if(document.hidden)return;
  try{const r=await fetch(SETTINGS_URL+'?_t='+Date.now(),{cache:'no-store',signal:(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)?AbortSignal.timeout(4000):undefined});
   if(!r.ok)return;const st=await r.json();
   if(st){wmOverrideText=String(st.watermark_override_text||'');wmOverrideUntil=Date.parse(st.watermark_override_until||'')||0} /*20261227vizjel*/
+  if(st&&(st.enable_daytime_news!==undefined||st.enable_midnight_news!==undefined)){enableDaytimeNews=st.enable_daytime_news!==false;enableMidnightNews=st.enable_midnight_news!==false;try{localStorage.setItem('c1-news-switches',JSON.stringify({d:enableDaytimeNews,m:enableMidnightNews}))}catch(e){}} /*20261231hirado-ki*/
   if(st&&st.seasonal_theme!==undefined&&(st.seasonal_theme!==seasonalScheduled||(st.seasonal_theme_expires_at||'')!==seasonalExpiresAt||(st.seasonal_theme_starts_at||'')!==seasonalStartsAt||(st.seasonal_windows||'')!==seasonalWindowsJson(seasonalWindows)))
    applySeasonalTheme(st.seasonal_theme,st.seasonal_theme_expires_at||'',st.seasonal_theme_starts_at||'',st.seasonal_windows||'')}catch(e){}}
 /* Karácsonyi köszöntő spot: csak dec. 24-26. a hírek utáni ütemezett
@@ -250,7 +251,8 @@ function spotUrlFor(date,kind){return kind==='scheduled'&&isChristmasSpotDate(da
 const NO_NEWS_WINDOWS=[[Date.parse('2026-12-24T18:00:00+01:00'),Date.parse('2026-12-27T06:00:00+01:00'),'karacsony'],[Date.parse('2026-12-31T18:00:00+01:00'),Date.parse('2027-01-02T00:00:00+01:00'),'szilveszter']];
 function noNewsWindowAt(ms){const w=NO_NEWS_WINDOWS.find(w=>ms>=w[0]&&ms<w[1]);return w?w[2]:null}
 function noNewsAt(ms){return !!noNewsWindowAt(ms)}
-function newsAtHour(date,h){return (h>=6||h===0)&&!noNewsAt(epoch(date,h,0))}
+let enableDaytimeNews=true,enableMidnightNews=true;try{const _ns=JSON.parse(localStorage.getItem('c1-news-switches')||'null');if(_ns){enableDaytimeNews=_ns.d!==false;enableMidnightNews=_ns.m!==false}}catch(e){} /*20261231hirado-ki*/
+function newsAtHour(date,h){return (h>=6||h===0)&&(h===0?enableMidnightNews:enableDaytimeNews)&&!noNewsAt(epoch(date,h,0))}
 function segmentFor(p){
  let sh,sm,eh,em,date=p.date;
  if(noNewsAt(epoch(p.date,p.h,0))&&p.h>=6&&p.m<4){sh=p.h;sm=0;eh=p.h;em=4}
